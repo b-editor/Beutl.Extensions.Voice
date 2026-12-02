@@ -21,6 +21,7 @@ using Beutl.Extensions.Voice.Operators;
 using Beutl.Extensions.Voice.Services;
 using Beutl.Extensions.Voice.ViewModels;
 using Beutl.Extensions.Voice.Views;
+using Beutl.ProjectSystem;
 using FluentAvalonia.UI.Controls;
 
 namespace Beutl.Extensions.Voice.Tests;
@@ -72,7 +73,7 @@ public class HttpVoiceEngineTests
         var path = Path.Combine(_directory, "original.wav");
         await File.WriteAllBytesAsync(path, EngineServer.Wave());
         var element = VoiceElementFactory.Create(editor.Scene, TestApp.Decoders, path, generation, MediaTime.Zero, 1, null);
-        editor.Scene.AddChild(element);
+        editor.Scene.AddChild(element, ElementOverlapHandling.Auto, true);
         var controller = element.Objects.OfType<TtsController>().Single();
         using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
         using var subscription = editor.History.Subscribe(observer);

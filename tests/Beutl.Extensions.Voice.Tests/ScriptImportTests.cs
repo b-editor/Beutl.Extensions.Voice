@@ -194,7 +194,7 @@ public class ScriptImportTests
     public async Task Single_utterance_avoids_layers_locked_during_synthesis(bool locked, bool occupied, int expectedLayer)
     {
         using var editor = Editor();
-        if (occupied) editor.Scene.AddChild(new Element { ZIndex = { Value = 1 }, Length = { Value = MediaTime.FromSeconds(10) } });
+        if (occupied) editor.Scene.AddChild(new Element { ZIndex = { Value = 1 }, Length = { Value = MediaTime.FromSeconds(10) } }, ElementOverlapHandling.Auto, true);
         var layer = new TimelineLayer { ZIndex = { Value = occupied ? 2 : 1 } };
         editor.Scene.Layers.Add(layer);
         using var model = new TtsTabViewModel(new(), editor, (text, settings, _) =>
@@ -247,7 +247,7 @@ public class ScriptImportTests
         Assert.That(File.Exists(path), Is.True);
         Assert.That(editor.History.Redo(), Is.True);
         Assert.That(editor.Scene.Children.Single(), Is.SameAs(element));
-        Assert.That(element.TryGetOriginalDuration(out var duration, TestApp.Decoders), Is.True);
+        Assert.That(element.Objects.OfType<SourceSound>().Single().TryGetOriginalDuration(out var duration, TestApp.Decoders), Is.True);
         Assert.That(duration, Is.EqualTo(element.Length.Value));
     }
 
@@ -288,7 +288,7 @@ public class ScriptImportTests
             }));
             Assert.That(element.Start.Value, Is.EqualTo(start));
             Assert.That(element.ZIndex.Value, Is.EqualTo(separateLayers && i == 1 ? 5 : 4));
-            Assert.That(element.TryGetOriginalDuration(out var actualDuration, TestApp.Decoders), Is.True);
+            Assert.That(element.Objects.OfType<SourceSound>().Single().TryGetOriginalDuration(out var actualDuration, TestApp.Decoders), Is.True);
             Assert.That(element.Length.Value, Is.EqualTo(actualDuration));
             Assert.That(actualDuration.ToSeconds(), Is.EqualTo(generation.Text.Length * 1001 / 24000d).Within(1e-8));
             start += actualDuration + MediaTime.FromSeconds(0.15);
@@ -313,7 +313,7 @@ public class ScriptImportTests
             Uri = new Uri(Path.Combine(_directory, "existing.belm")), Start = { Value = MediaTime.FromSeconds(0.3) },
             Length = { Value = MediaTime.FromSeconds(1) }, ZIndex = { Value = reason == "overlap" ? 1 : 9 }
         };
-        editor.Scene.AddChild(existing);
+        editor.Scene.AddChild(existing, ElementOverlapHandling.Auto, true);
         var layer = new TimelineLayer { ZIndex = { Value = 1 } };
         editor.Scene.Layers.Add(layer);
         var originalDuration = editor.Scene.Duration.Value;

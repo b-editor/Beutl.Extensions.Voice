@@ -37,7 +37,7 @@ public partial class VoiceMcpToolTests
         };
         var element = new Element { Name = { Value = "Character" }, ZIndex = { Value = layer }, Length = { Value = MediaTime.FromSeconds(20) } };
         element.AddObject(target);
-        editor.Scene.AddChild(element);
+        editor.Scene.AddChild(element, ElementOverlapHandling.Auto, true);
         return target;
     }
 
@@ -317,7 +317,7 @@ public partial class VoiceMcpToolTests
         Assert.That(Directory.GetFiles(_directory, "*.wav", SearchOption.AllDirectories), Has.Length.EqualTo(1));
         if (change == "lock") editor.Scene.Layers.Add(new TimelineLayer { ZIndex = { Value = 1 }, IsLocked = { Value = true } });
         Element? blocker = null;
-        if (change == "overlap") editor.Scene.AddChild(blocker = new Element { ZIndex = { Value = 1 }, Length = { Value = MediaTime.FromSeconds(1) } });
+        if (change == "overlap") editor.Scene.AddChild(blocker = new Element { ZIndex = { Value = 1 }, Length = { Value = MediaTime.FromSeconds(1) } }, ElementOverlapHandling.Auto, true);
         if (change == "close") editor.Dispose();
         if (change == "cancel")
         {

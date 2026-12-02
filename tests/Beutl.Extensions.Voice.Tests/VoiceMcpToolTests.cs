@@ -144,7 +144,7 @@ public partial class VoiceMcpToolTests
         editor.Time.Value = MediaTime.FromSeconds(10);
         editor.Scene.Layers.Add(new TimelineLayer { ZIndex = { Value = 3 }, IsLocked = { Value = true } });
         var occupied = new Element { ZIndex = { Value = 4 }, Length = { Value = MediaTime.FromSeconds(20) } };
-        editor.Scene.AddChild(occupied);
+        editor.Scene.AddChild(occupied, ElementOverlapHandling.Auto, true);
         editor.History.Commit();
         server.Resume.TrySetResult();
         var data = Data(await pending);

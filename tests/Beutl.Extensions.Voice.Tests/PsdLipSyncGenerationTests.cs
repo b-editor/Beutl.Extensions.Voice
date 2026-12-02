@@ -262,7 +262,7 @@ public partial class PsdLipSyncTests
         {
             if (++calls == 2)
             {
-                if (overlap) editor.Scene.AddChild(obstacle);
+                if (overlap) editor.Scene.AddChild(obstacle, ElementOverlapHandling.Auto, true);
                 else secondElement.IsLocked.Value = true;
             }
             return Synthesize(text, settings);

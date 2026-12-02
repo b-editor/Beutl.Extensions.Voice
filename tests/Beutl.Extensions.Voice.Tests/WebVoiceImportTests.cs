@@ -95,7 +95,7 @@ public class WebVoiceImportTests
         };
         var element = new Element { Name = { Value = "霊夢" }, Length = { Value = MediaTime.FromSeconds(10) }, ZIndex = { Value = 0 } };
         element.AddObject(target);
-        scene.AddChild(element, ElementOverlapHandling.Allow);
+        scene.AddChild(element, ElementOverlapHandling.Allow, true);
         return target;
     }
 

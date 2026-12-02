@@ -77,6 +77,8 @@ internal static class TestTemplates
 internal sealed class TestEditor : IEditorContext, IEditorClock, IEditorSelection
 {
     private bool _disposed;
+    private IElementStructureService? _structure;
+    private IElementDuplicateService? _duplicate;
 
     public TestEditor(string scenePath)
     {
@@ -111,7 +113,16 @@ internal sealed class TestEditor : IEditorContext, IEditorClock, IEditorSelectio
     public object? GetService(Type type) => _disposed ? null : type == typeof(Scene) ? Scene : type == typeof(HistoryManager) ? History
         : type == typeof(IEditorClock) || type == typeof(IEditorSelection) ? this
         : type == typeof(Beutl.Configuration.GlobalConfiguration) ? Configuration : type == typeof(ObjectTemplateService) ? Templates
-        : type == typeof(DecoderRegistry) ? TestApp.Decoders : null;
+        : type == typeof(DecoderRegistry) ? TestApp.Decoders
+        : type == typeof(IElementStructureService) ? _structure ??= EditService<IElementStructureService>(
+            "ElementStructureService", History, Configuration.EditorConfig, TestApp.Decoders)
+        : type == typeof(IElementDuplicateService) ? _duplicate ??= EditService<IElementDuplicateService>(
+            "ElementDuplicateService", History, Configuration.EditorConfig)
+        : null;
+    // The desktop host's editors serve their split and duplicate commands from Beutl.Editor, which keeps the
+    // implementations internal; the test editor creates the same ones so the tests edit as the timeline does.
+    private static T EditService<T>(string name, params object[] args) where T : class => (T)Activator.CreateInstance(
+        typeof(T).Assembly.GetType($"Beutl.Editor.Services.{name}", throwOnError: true)!, args)!;
     public void Dispose()
     {
         _disposed = true;

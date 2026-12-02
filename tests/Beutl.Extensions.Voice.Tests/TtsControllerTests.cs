@@ -61,7 +61,7 @@ public class TtsControllerTests
         var element = new Element { Length = { Value = MediaTime.FromSeconds(1) } };
         element.AddObject(new SourceSound());
         element.AddObject(controller);
-        editor.Scene.AddChild(element, ElementOverlapHandling.ZIndex);
+        editor.Scene.AddChild(element, ElementOverlapHandling.ZIndex, true);
         return controller;
     }
 

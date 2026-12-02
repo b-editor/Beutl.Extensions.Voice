@@ -8,7 +8,7 @@ using VoicevoxCoreSharp.Core.Struct;
 namespace Beutl.Extensions.Voice.Services;
 
 // Query and Json are empty for an engine that reads the text itself without an editable query. Resampling is how speech
-// at an engine's own rate is converted to the project's, on the timeline and in the preview alike.
+// at an engine's own rate is converted to the scene's, on the timeline and in the preview alike.
 internal sealed record VoiceSynthesisResult(byte[] Wave, AudioQueryModel? Query, string Json, VoiceSettings Settings,
     ResamplingMethod? Resampling = null);
 
