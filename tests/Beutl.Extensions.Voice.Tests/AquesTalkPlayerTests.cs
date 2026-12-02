@@ -20,6 +20,7 @@ using Beutl.Extensions.Voice.Operators;
 using Beutl.Extensions.Voice.Services;
 using Beutl.Extensions.Voice.ViewModels;
 using Beutl.Extensions.Voice.Views;
+using Beutl.ProjectSystem;
 
 namespace Beutl.Extensions.Voice.Tests;
 
@@ -549,7 +550,7 @@ public class AquesTalkPlayerTests
     }
 
     [AvaloniaTest]
-    public void Preview_converts_aquestalkplayer_speech_to_the_projects_rate_with_lagrange()
+    public void Preview_converts_aquestalkplayer_speech_to_the_scenes_rate_with_lagrange()
     {
         using var editor = Editor();
         using var model = new TtsTabViewModel(new(), editor);
@@ -561,7 +562,7 @@ public class AquesTalkPlayerTests
         Assert.That(model.PreviewWave(http), Is.SameAs(wave), "Other engines play as they speak.");
         byte[] preview = model.PreviewWave(aquesTalk);
         Assert.That(VoiceWave.TryReadFormat(preview, out var format), Is.True);
-        // A scene outside a project plays at Beutl's default rate.
+        // A new scene plays at Beutl's default rate.
         Assert.That(format.SampleRate, Is.EqualTo(44100));
         var input = Samples(wave);
         var output = Samples(preview);
@@ -572,6 +573,10 @@ public class AquesTalkPlayerTests
             Assert.That(output[0], Is.EqualTo(input[0]));
             Assert.That(output[441], Is.EqualTo(input[80]));
         });
+        // The timeline mixes at the scene's rate, so the preview follows a scene that sets another one.
+        editor.Scene.SampleRate.Value = 48000;
+        Assert.That(VoiceWave.TryReadFormat(model.PreviewWave(aquesTalk), out var sceneFormat), Is.True);
+        Assert.That(sceneFormat.SampleRate, Is.EqualTo(48000));
         // Halfway between samples the four neighbors weigh -1/16, 9/16, 9/16 and -1/16; before and after is silence.
         var doubled = Samples(VoiceWave.ResampleLagrange(Wave(8000, 0, 4, 0), 16000));
         Assert.That(doubled, Is.EqualTo(new short[] { 1000, -62, -1000, 0, 1000, 62, -1000, -625 }));
@@ -684,7 +689,7 @@ public class AquesTalkPlayerTests
         var http = new VoiceSettings { EngineId = "http-engine", SpeakerUuid = "speaker", StyleId = 1 };
         var element = VoiceElementFactory.Create(editor.Scene, TestApp.Decoders, original,
             new VoiceGeneration { Text = "元の本文", Settings = http }, MediaTime.Zero, 1, null);
-        editor.Scene.AddChild(element);
+        editor.Scene.AddChild(element, ElementOverlapHandling.Auto, true);
         using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
         using var subscription = editor.History.Subscribe(observer);
         var controller = element.Objects.OfType<TtsController>().Single();

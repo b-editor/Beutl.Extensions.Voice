@@ -31,7 +31,7 @@ internal static class VoiceElementFactory
         var sound = new SourceSound { Source = { Value = SoundSource.Open(path) } };
         element.AddObject(sound);
         element.AddObject(new TtsController { Text = { Value = text }, Generation = { Value = generation } });
-        if (!element.TryGetOriginalDuration(out var duration, decoders) || duration <= MediaTime.Zero)
+        if (!sound.TryGetOriginalDuration(out var duration, decoders) || duration <= MediaTime.Zero)
             throw new InvalidOperationException(generation == null
                 ? "音声の長さを取得できませんでした。" : "生成した音声の長さを取得できませんでした。");
         element.Length.Value = duration;
@@ -39,7 +39,7 @@ internal static class VoiceElementFactory
         return element;
     }
 
-    // First in the chain, so the effects added to the speech later run at the project's rate.
+    // First in the chain, so the effects added to the speech later run at the scene's rate.
     internal static void AddResampling(SourceSound sound, ResamplingMethod method) =>
         ((AudioEffectGroup)sound.Effect.Value!).Children.Insert(0, new ResamplingEffect { Method = { Value = method } });
 }

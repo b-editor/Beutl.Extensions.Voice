@@ -92,7 +92,7 @@ public class SubtitleTests
         });
         element.AddObject(new TextBlock { Text = { Value = "固定の話者名" }, Size = { Value = 20 } });
         element.AddObject(new SourceSound());
-        scene.AddChild(element, ElementOverlapHandling.Allow);
+        scene.AddChild(element, ElementOverlapHandling.Allow, true);
         return element;
     }
 
@@ -429,7 +429,7 @@ public class SubtitleTests
             case "copy":
             case "stale-copy":
             case "tuning":
-                editor.Scene.AddChild(copy, ElementOverlapHandling.Allow);
+                editor.Scene.AddChild(copy, ElementOverlapHandling.Allow, true);
                 break;
             case "enable":
                 link.IsEnabled.Value = true;
@@ -442,7 +442,7 @@ public class SubtitleTests
                 break;
             case "unrelated":
                 ObjectRegenerator.Regenerate(new[] { speech, caption }, out Element[] pair);
-                foreach (var element in pair) editor.Scene.AddChild(element, ElementOverlapHandling.Allow);
+                foreach (var element in pair) editor.Scene.AddChild(element, ElementOverlapHandling.Allow, true);
                 copy = pair[1];
                 break;
         }
@@ -477,12 +477,12 @@ public class SubtitleTests
         using var reopened = new TestEditor(Path.Combine(_directory, "reopened.bescene"));
         foreach (var element in editor.Scene.Children)
             reopened.Scene.AddChild((Element)CoreSerializer.DeserializeFromJsonObject(
-                CoreSerializer.SerializeToJsonObject(element), typeof(Element)), ElementOverlapHandling.Allow);
+                CoreSerializer.SerializeToJsonObject(element), typeof(Element)), ElementOverlapHandling.Allow, true);
         var original = reopened.Scene.EnumerateAllChildren<TtsController>().Single();
         var caption = Caption(reopened.Scene);
         var speech = original.FindHierarchicalParent<Element>()!;
         ObjectRegenerator.Regenerate(new[] { speech, caption }, out Element[] copies);
-        foreach (var copy in copies) reopened.Scene.AddChild(copy, ElementOverlapHandling.Allow);
+        foreach (var copy in copies) reopened.Scene.AddChild(copy, ElementOverlapHandling.Allow, true);
         var duplicate = copies[0].Objects.OfType<TtsController>().Single();
         var link = copies[1].Objects.OfType<SubtitleController>().Single();
         Assert.That(link.SourceId.Value, Is.EqualTo(duplicate.Id.Value));
@@ -493,7 +493,7 @@ public class SubtitleTests
         Assert.That(Body(caption).Text.Value, Is.EqualTo("元の字幕"));
         Assert.That(Body(copies[1]).Text.Value, Is.EqualTo("複製の字幕"));
         ObjectRegenerator.Regenerate(speech, out Element soundOnly);
-        reopened.Scene.AddChild(soundOnly, ElementOverlapHandling.Allow);
+        reopened.Scene.AddChild(soundOnly, ElementOverlapHandling.Allow, true);
         Assert.That(VoiceSubtitles.PrepareUpdate(soundOnly.Objects.OfType<TtsController>().Single(), "音声だけ複製").Targets, Is.Empty);
     }
 
@@ -528,10 +528,10 @@ public class SubtitleTests
             template.AddObject(group);
             var plain = new Element { Name = { Value = "テキスト要素" } };
             plain.AddObject(new TextBlock { Text = { Value = "字幕に使うテキスト" } });
-            editor.Scene.AddChild(plain, ElementOverlapHandling.Allow);
+            editor.Scene.AddChild(plain, ElementOverlapHandling.Allow, true);
             var background = new Element { Name = { Value = "背景のみ" } };
             background.AddObject(new Beutl.Graphics.Shapes.RectShape());
-            editor.Scene.AddChild(background, ElementOverlapHandling.Allow);
+            editor.Scene.AddChild(background, ElementOverlapHandling.Allow, true);
             var savedElement = SavedTemplate(template, "話者名付き字幕");
             var savedText = SavedTemplate(plain.Objects.OfType<TextBlock>().Single(), "保存したテキスト");
             var savedGroup = SavedTemplate(group, "保存したグループ");

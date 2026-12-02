@@ -24,6 +24,7 @@ using Beutl.Media;
 using Beutl.Media.Source;
 using Beutl.ProjectSystem;
 using Beutl.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Beutl.Extensions.Voice.Tests;
 
@@ -63,7 +64,7 @@ public partial class PsdLipSyncTests
         var controller = new TtsController { Text = { Value = "口パクのテスト" } };
         element.AddObject(sound);
         element.AddObject(controller);
-        scene.AddChild(element, ElementOverlapHandling.Allow);
+        scene.AddChild(element, ElementOverlapHandling.Allow, true);
         return (element, sound, controller);
     }
 
@@ -79,7 +80,7 @@ public partial class PsdLipSyncTests
         };
         var element = new Element { Name = { Value = "会話の立ち絵" }, Length = { Value = At(10) }, ZIndex = { Value = layer } };
         element.AddObject(target);
-        scene.AddChild(element, ElementOverlapHandling.Allow);
+        scene.AddChild(element, ElementOverlapHandling.Allow, true);
         return target;
     }
 
@@ -108,7 +109,7 @@ public partial class PsdLipSyncTests
         using var editor = Editor();
         var target = Character(editor.Scene);
         // One continuous character above successive speech clips on the same audio layer.
-        editor.Scene.MoveChild(0, At(0.25), At(8), target.FindHierarchicalParent<Element>()!);
+        editor.Scene.MoveChild(0, At(0.25), At(8), target.FindHierarchicalParent<Element>()!, true);
         var first = Speech(editor.Scene, 1);
         var second = Speech(editor.Scene, 3.5);
         PsdLipSync.Connect(first.Controller, target);
@@ -121,7 +122,7 @@ public partial class PsdLipSyncTests
         render.Mouth(3.25, false, "lipsync-between-lines");
         render.Mouth(4, true, "lipsync-second-line");
         render.Mouth(5.5, false, "lipsync-after-lines");
-        editor.Scene.MoveChild(2, At(2), At(2), second.Element);
+        editor.Scene.MoveChild(2, At(2), At(2), second.Element, true);
         second.Sound.Source.Value = Wave(silent: true);
         render.Mouth(2.25, false); // The newest line wins when clips overlap.
         second.Sound.Source.Value = Wave();
@@ -169,14 +170,14 @@ public partial class PsdLipSyncTests
         PsdLipSync.Connect(first.Controller, target);
         PsdLipSync.Connect(second.Controller, target);
         var group = first.Controller.LipSyncGroupId.Value;
-        var split = new ElementStructureService(editor.History, new Beutl.Configuration.EditorConfig(), TestApp.Decoders);
+        var split = editor.GetRequiredService<IElementStructureService>();
         if (splitPortraitFirst) split.Split(scene, [target.FindHierarchicalParent<Element>()!], At(2.5));
         var originals = scene.Children.ToArray();
         using var observer = new CoreObjectOperationObserver(null, scene, editor.Sequence);
         using var subscription = editor.History.Subscribe(observer);
         var sources = clipboard ? originals.Select(x => (Element)CoreSerializer.DeserializeFromJsonObject(
             CoreSerializer.SerializeToJsonObject(x), typeof(Element))).ToArray() : originals;
-        Assert.That(new ElementDuplicateService(editor.History, new Beutl.Configuration.EditorConfig()).DuplicateAtPosition(scene, sources, At(0), 3), Is.True);
+        Assert.That(editor.GetRequiredService<IElementDuplicateService>().DuplicateAtPosition(scene, sources, At(0), 3), Is.True);
         var copies = scene.Children.Except(originals).ToArray();
         var copiedTargets = copies.SelectMany(x => x.Objects).OfType<PsdTachieDrawable>().ToArray();
         var copiedControllers = copies.SelectMany(x => x.Objects).OfType<TtsController>().ToArray();
@@ -207,7 +208,7 @@ public partial class PsdLipSyncTests
         {
             var json = CoreSerializer.SerializeToJsonObject(element);
             Assert.That(json.ToJsonString(), Does.Not.Contain("LipSyncCopyTargets"));
-            reopened.Scene.AddChild((Element)CoreSerializer.DeserializeFromJsonObject(json, typeof(Element)), ElementOverlapHandling.Allow);
+            reopened.Scene.AddChild((Element)CoreSerializer.DeserializeFromJsonObject(json, typeof(Element)), ElementOverlapHandling.Allow, true);
         }
         Assert.That(PsdLipSync.Targets(reopened.Scene).Select(PsdLipSync.GroupOf).Distinct(), Is.EquivalentTo(new[] { group, copyGroup }));
         // Copy only a later portrait segment, without the original segment or the group's first voice.
@@ -253,8 +254,7 @@ public partial class PsdLipSyncTests
         editor.Scene.RemoveChild(portrait);
         PsdLipSync.Connect(speech.Controller, target);
         var group = speech.Controller.LipSyncGroupId.Value;
-        new ElementStructureService(editor.History, new Beutl.Configuration.EditorConfig(), TestApp.Decoders)
-            .Split(editor.Scene, [speech.Element], At(1.75));
+        editor.GetRequiredService<IElementStructureService>().Split(editor.Scene, [speech.Element], At(1.75));
         Assert.That(editor.Scene.EnumerateAllChildren<TtsController>().Select(x => x.LipSyncGroupId.Value).Distinct(), Is.EqualTo(new[] { group }));
         Assert.That(PsdLipSync.Targets(editor.Scene).Select(PsdLipSync.GroupOf).Distinct(), Is.EqualTo(new[] { group }));
     }
@@ -266,7 +266,7 @@ public partial class PsdLipSyncTests
         var target = Character(editor.Scene);
         var speech = Speech(editor.Scene, 1);
         PsdLipSync.Connect(speech.Controller, target);
-        var split = new ElementStructureService(editor.History, new Beutl.Configuration.EditorConfig(), TestApp.Decoders);
+        var split = editor.GetRequiredService<IElementStructureService>();
         split.Split(editor.Scene, [speech.Element], At(1.75));
         split.Split(editor.Scene, [target.FindHierarchicalParent<Element>()!], At(1.5));
         Assert.That(editor.Scene.EnumerateAllChildren<TtsController>().Select(x => x.LipSyncGroupId.Value).Distinct(),
@@ -280,12 +280,12 @@ public partial class PsdLipSyncTests
         using var reopened = Editor();
         foreach (var element in editor.Scene.Children)
             reopened.Scene.AddChild((Element)CoreSerializer.DeserializeFromJsonObject(
-                CoreSerializer.SerializeToJsonObject(element), typeof(Element)), ElementOverlapHandling.Allow);
+                CoreSerializer.SerializeToJsonObject(element), typeof(Element)), ElementOverlapHandling.Allow, true);
         using var reopenedRender = new RenderProbe(reopened.Scene);
         reopenedRender.Mouth(1.8, true);
         reopenedRender.Mouth(2.25, false);
         var backCharacter = reopened.Scene.Children.Single(x => x.Start.Value == At(1.5));
-        reopened.Scene.MoveChild(0, At(1.6), backCharacter.Length.Value, backCharacter);
+        reopened.Scene.MoveChild(0, At(1.6), backCharacter.Length.Value, backCharacter, true);
         reopenedRender.Mouth(1.8, true);
         reopenedRender.Mouth(2.25, false);
     }

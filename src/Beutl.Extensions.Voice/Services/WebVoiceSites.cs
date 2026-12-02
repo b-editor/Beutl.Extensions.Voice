@@ -11,7 +11,7 @@ internal sealed record WebVoicePage(string Text, string VoiceId, string VoiceNam
 }
 
 // A text-to-speech site whose downloads in the browser tab become speech elements. Resampling, when set, is how the
-// site's speech reaches the project's sample rate, in place of the conversion that otherwise follows the effects.
+// site's speech reaches the scene's sample rate, in place of the conversion that otherwise follows the effects.
 internal sealed record WebVoiceSite(
     string Id, string Name, IReadOnlyList<string> Hosts, string PageScript, ResamplingMethod? Resampling = null)
 {

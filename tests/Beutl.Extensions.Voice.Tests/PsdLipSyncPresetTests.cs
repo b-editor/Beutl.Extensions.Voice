@@ -12,6 +12,7 @@ using Beutl.Extensions.Voice.ViewModels;
 using Beutl.Graphics.Transformation;
 using Beutl.ProjectSystem;
 using Beutl.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Beutl.Extensions.Voice.Tests;
 
@@ -136,7 +137,7 @@ public partial class PsdLipSyncTests
         using var reopened = new TestEditor(Path.Combine(_directory, "reopened.bescene"));
         foreach (var element in editor.Scene.Children)
             reopened.Scene.AddChild((Element)CoreSerializer.DeserializeFromJsonObject(
-                CoreSerializer.SerializeToJsonObject(element), typeof(Element)), ElementOverlapHandling.Allow);
+                CoreSerializer.SerializeToJsonObject(element), typeof(Element)), ElementOverlapHandling.Allow, true);
         using var reopenedObserver = new CoreObjectOperationObserver(null, reopened.Scene, reopened.Sequence);
         using var reopenedSubscription = reopened.History.Subscribe(reopenedObserver);
         using var next = new TtsTabViewModel(new(), reopened, (text, settings, _) => Synthesize(text, settings));
@@ -224,8 +225,7 @@ public partial class PsdLipSyncTests
         PsdTachieDrawable second;
         if (split)
         {
-            new ElementStructureService(editor.History, new Beutl.Configuration.EditorConfig(), TestApp.Decoders)
-                .Split(editor.Scene, [firstElement], At(5));
+            editor.GetRequiredService<IElementStructureService>().Split(editor.Scene, [firstElement], At(5));
             second = editor.Scene.EnumerateAllChildren<PsdTachieDrawable>().Single(x => x != first);
         }
         else
@@ -415,7 +415,7 @@ public partial class PsdLipSyncTests
         if (obstructed)
         {
             blocker = new Element { Start = { Value = At(0) }, Length = { Value = At(10) }, ZIndex = { Value = 6 } };
-            editor.Scene.AddChild(blocker, ElementOverlapHandling.Allow);
+            editor.Scene.AddChild(blocker, ElementOverlapHandling.Allow, true);
             editor.Scene.Layers.Add(new TimelineLayer { ZIndex = { Value = 7 }, IsLocked = { Value = true } });
         }
         var template = SavedTemplate(character, "会話の立ち絵");
@@ -486,8 +486,7 @@ public partial class PsdLipSyncTests
         Assert.That(editor.Scene.Children, Has.Count.EqualTo(subtitles ? 6 : 4));
 
         // Extending after splitting must keep the interior cut and adjust only the outside boundary.
-        new ElementStructureService(editor.History, new Beutl.Configuration.EditorConfig(), TestApp.Decoders)
-            .Split(editor.Scene, [character], At(4));
+        editor.GetRequiredService<IElementStructureService>().Split(editor.Scene, [character], At(4));
         var before = PsdLipSync.Targets(editor.Scene).OrderBy(x => x.TimeRange.Value.Start).First();
         model.StartSeconds.Value = 10;
         await model.Generate();

@@ -141,11 +141,11 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
         }
     }
 
-    // Speech that is resampled on the timeline plays converted to the project's rate in the same way.
+    // Speech that is resampled on the timeline plays converted to the scene's rate in the same way.
     internal byte[] PreviewWave(VoiceSynthesisResult output) => output.Resampling switch
     {
         null => output.Wave,
-        ResamplingMethod.Lagrange => VoiceWave.ResampleLagrange(output.Wave, _scene.FindHierarchicalParent<Project>().GetSampleRate()),
+        ResamplingMethod.Lagrange => VoiceWave.ResampleLagrange(output.Wave, _scene.GetSampleRate()),
         var method => throw new NotSupportedException($"試聴では{method}でのリサンプリングに対応していません。")
     };
 
