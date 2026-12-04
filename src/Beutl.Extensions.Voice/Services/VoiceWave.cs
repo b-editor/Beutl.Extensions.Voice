@@ -1,4 +1,10 @@
 using System.Buffers.Binary;
+using Beutl.Animation;
+using Beutl.Audio;
+using Beutl.Audio.Effects;
+using Beutl.Audio.Graph;
+using Beutl.Audio.Graph.Nodes;
+using Beutl.Media;
 
 namespace Beutl.Extensions.Voice.Services;
 
@@ -74,39 +80,57 @@ internal static class VoiceWave
         return result;
     }
 
-    // Converts 16-bit PCM to the sample rate with the cubic through four samples, as Beutl's resampling effect does
-    // with Lagrange, so that a preview sounds as the timeline will. Before and after the speech is silence.
-    public static byte[] ResampleLagrange(byte[] wave, int sampleRate)
+    // Converts 16-bit PCM to the sample rate with the node behind Beutl's resampling effect, so that a preview sounds as
+    // the timeline will. Before and after the speech is silence.
+    public static byte[] Resample(byte[] wave, int sampleRate, ResamplingMethod method)
     {
         if (!TryReadFormat(wave, out var format) || !format.IsPcm16 || sampleRate <= 0 || format.SampleRate == sampleRate) return wave;
         int channels = format.Channels;
-        var input = wave.AsSpan(format.DataOffset, format.DataLength - format.DataLength % (channels * 2));
-        long frames = input.Length / (channels * 2);
+        long frames = format.DataLength / (channels * 2);
         long outputFrames = (long)Math.Ceiling(frames * (double)sampleRate / format.SampleRate);
         long length = outputFrames * channels * 2;
-        if (length > int.MaxValue - 44) return wave;
+        if (length == 0 || length > int.MaxValue - 44) return wave;
+        using var source = new WaveNode(wave, format);
+        using var node = new ResamplingNode
+        {
+            SourceSampleRate = format.SampleRate, ChannelCount = channels, Method = Property.CreateValue(method)
+        };
+        node.AddInput(source);
+        var range = new TimeRange(MediaTime.Zero, AudioProcessContext.GetDurationForSampleCount((int)outputFrames, sampleRate));
+        using var buffer = node.Process(new AudioProcessContext(range, sampleRate, new AnimationSampler(), null));
         var result = new byte[44 + length];
         WriteHeader(result, channels, sampleRate, (int)length);
         var output = result.AsSpan(44);
-        for (long i = 0; i < outputFrames; i++)
+        for (int ch = 0; ch < channels; ch++)
         {
-            double at = i * (double)format.SampleRate / sampleRate;
-            long whole = (long)Math.Floor(at);
-            double f = at - whole;
-            double w0 = -f * (f - 1) * (f - 2) / 6, w1 = (f + 1) * (f - 1) * (f - 2) / 2;
-            double w2 = -(f + 1) * f * (f - 2) / 2, w3 = (f + 1) * f * (f - 1) / 6;
-            for (int ch = 0; ch < channels; ch++)
-            {
-                double value = w0 * Sample(input, whole - 1, ch, channels, frames) + w1 * Sample(input, whole, ch, channels, frames)
-                    + w2 * Sample(input, whole + 1, ch, channels, frames) + w3 * Sample(input, whole + 2, ch, channels, frames);
-                BinaryPrimitives.WriteInt16LittleEndian(output[(int)((i * channels + ch) * 2)..],
-                    (short)Math.Clamp(Math.Round(value), short.MinValue, short.MaxValue));
-            }
+            var data = buffer.GetChannelData(ch);
+            for (int i = 0; i < outputFrames; i++)
+                BinaryPrimitives.WriteInt16LittleEndian(output[((i * channels + ch) * 2)..],
+                    (short)Math.Clamp(MathF.Round(data[i] * 32768), short.MinValue, short.MaxValue));
         }
         return result;
+    }
 
-        static double Sample(ReadOnlySpan<byte> data, long frame, int channel, int channels, long frames) =>
-            frame < 0 || frame >= frames ? 0 : BinaryPrimitives.ReadInt16LittleEndian(data[(int)((frame * channels + channel) * 2)..]);
+    // Reads the 16-bit PCM at its own rate, the only rate the resampling node asks for.
+    private sealed class WaveNode(byte[] wave, VoiceWaveFormat format) : AudioNode
+    {
+        public override AudioBuffer Process(AudioProcessContext context)
+        {
+            int channels = format.Channels;
+            var input = wave.AsSpan(format.DataOffset, format.DataLength);
+            long frames = format.DataLength / (channels * 2);
+            long start = context.TimeRange.Start.ToSamples(format.SampleRate, MidpointRounding.ToEven);
+            // A new buffer is silent, which is what follows the speech.
+            var buffer = new AudioBuffer(format.SampleRate, channels, context.GetSampleCount());
+            int count = (int)Math.Clamp(frames - start, 0, buffer.SampleCount);
+            for (int ch = 0; ch < channels; ch++)
+            {
+                var data = buffer.GetChannelData(ch);
+                for (int i = 0; i < count; i++)
+                    data[i] = BinaryPrimitives.ReadInt16LittleEndian(input[(int)(((start + i) * channels + ch) * 2)..]) / 32768f;
+            }
+            return RecordProcessedOutput(buffer);
+        }
     }
 
     private static void WriteHeader(Span<byte> header, int channels, int sampleRate, int length)

@@ -514,7 +514,7 @@ public class AquesTalkPlayerTests
             Assert.That(arguments[4], Is.EqualTo("-W"));
             Assert.That(Directory.Exists(Path.GetDirectoryName(arguments[5])), Is.False, "The app's output folder is removed.");
             Assert.That(((AudioEffectGroup)sound.Effect.Value!).Children.Select(x => (x as ResamplingEffect)?.Method.Value),
-                Is.EqualTo(new ResamplingMethod?[] { ResamplingMethod.Lagrange }), "AquesTalkPlayer speech is resampled first.");
+                Is.EqualTo(new ResamplingMethod?[] { ResamplingMethod.CatmullRom }), "AquesTalkPlayer speech is resampled first.");
             Assert.That(samples, Has.Length.EqualTo(1600 + 1000 + 400));
             Assert.That(element.Length.Value.ToSeconds(), Is.EqualTo(3000 / 8000.0).Within(0.02));
             Assert.That(generation.Settings.EngineId, Is.EqualTo(VoiceSettings.AquesTalkPlayerEngineId));
@@ -546,17 +546,17 @@ public class AquesTalkPlayerTests
         Assert.That(model.Message.Value, Is.Empty);
         var sound = editor.Scene.Children.Single().Objects.OfType<SourceSound>().Single();
         Assert.That(((AudioEffectGroup)sound.Effect.Value!).Children.Select(x => (x as ResamplingEffect)?.Method.Value),
-            Is.EqualTo(new ResamplingMethod?[] { ResamplingMethod.Lagrange }));
+            Is.EqualTo(new ResamplingMethod?[] { ResamplingMethod.CatmullRom }));
     }
 
     [AvaloniaTest]
-    public void Preview_converts_aquestalkplayer_speech_to_the_scenes_rate_with_lagrange()
+    public void Preview_converts_aquestalkplayer_speech_to_the_scenes_rate()
     {
         using var editor = Editor();
         using var model = new TtsTabViewModel(new(), editor);
         byte[] wave = Wave(8000, 0, 400, 0);
         // As AquesTalkPlayerEngine returns its speech.
-        var aquesTalk = new VoiceSynthesisResult(wave, null, "", Voice("れいむ"), AquesTalkPlayerEngine.Resampling);
+        var aquesTalk = new VoiceSynthesisResult(wave, null, "", Voice("れいむ"), ResamplingMethod.CatmullRom);
         var http = new VoiceSynthesisResult(wave, null, "", new VoiceSettings { EngineId = "http-engine" });
 
         Assert.That(model.PreviewWave(http), Is.SameAs(wave), "Other engines play as they speak.");
@@ -577,9 +577,63 @@ public class AquesTalkPlayerTests
         editor.Scene.SampleRate.Value = 48000;
         Assert.That(VoiceWave.TryReadFormat(model.PreviewWave(aquesTalk), out var sceneFormat), Is.True);
         Assert.That(sceneFormat.SampleRate, Is.EqualTo(48000));
-        // Halfway between samples the four neighbors weigh -1/16, 9/16, 9/16 and -1/16; before and after is silence.
-        var doubled = Samples(VoiceWave.ResampleLagrange(Wave(8000, 0, 4, 0), 16000));
-        Assert.That(doubled, Is.EqualTo(new short[] { 1000, -62, -1000, 0, 1000, 62, -1000, -625 }));
+    }
+
+    // Halfway between samples a cubic weighs its four neighbors -1/16, 9/16, 9/16 and -1/16; before and after is silence.
+    [TestCase(ResamplingMethod.Hold, new short[] { 1000, 1000, -1000, -1000, 1000, 1000, -1000, -1000 })]
+    [TestCase(ResamplingMethod.Linear, new short[] { 1000, 0, -1000, 0, 1000, 0, -1000, -500 })]
+    [TestCase(ResamplingMethod.CatmullRom, new short[] { 1000, -62, -1000, 0, 1000, 62, -1000, -625 })]
+    [TestCase(ResamplingMethod.Lagrange, new short[] { 1000, -62, -1000, 0, 1000, 62, -1000, -625 })]
+    public void Preview_resamples_as_the_chosen_method(ResamplingMethod method, short[] expected) =>
+        Assert.That(Samples(VoiceWave.Resample(Wave(8000, 0, 4, 0), 16000, method)), Is.EqualTo(expected));
+
+    [Test]
+    public void Preview_resamples_long_speech_with_every_method([Values] ResamplingMethod method)
+    {
+        // Longer than the node reads at once, so the parts have to join without a gap.
+        var input = Samples(Wave(8000, 100, 40000, 100));
+        var output = Samples(VoiceWave.Resample(Wave(8000, 100, 40000, 100), 48000, method));
+        Assert.That(output, Has.Length.EqualTo(input.Length * 6));
+        Assert.That(output.Where((_, i) => i % 6 == 0), Is.EqualTo(input), "Every method passes through the samples.");
+    }
+
+    [AvaloniaTest, Platform(Exclude = "Win")]
+    public async Task Extension_settings_choose_the_resampling_of_new_speech()
+    {
+        Register(FakeApp("speak"));
+        using var editor = Editor();
+        using var model = new TtsTabViewModel(new(), editor);
+        model.SelectedEngine.Value = model.Engines.Value.Single(x => x.IsAquesTalkPlayer);
+        model.SelectedVoice.Value = model.Voice.Value.First();
+        model.Text.Value = "方式を選んだ音声";
+        var settings = TtsLoader.Preferences;
+        try
+        {
+            settings.AquesTalkResamplingMethod.Value = ResamplingMethod.Sinc16;
+            await model.Generate();
+            var chosen = editor.Scene.Children.Single();
+            Assert.That(Effects(chosen).Select(x => (x as ResamplingEffect)?.Method.Value),
+                Is.EqualTo(new ResamplingMethod?[] { ResamplingMethod.Sinc16 }));
+
+            settings.AddAquesTalkResampling.Value = false;
+            await model.Generate();
+            Assert.That(Effects(editor.Scene.Children.Single(x => x != chosen)), Is.Empty);
+
+            // Regenerating leaves the resampling that is already there.
+            await VoiceRegenerationService.RegenerateAsync(chosen.Objects.OfType<TtsController>().Single(),
+                new VoiceGeneration { Text = "もう一度", Settings = Voice(model.SelectedVoice.Value!.Name) }, null,
+                () => (editor.Scene, editor.History));
+            Assert.That(Effects(chosen).Select(x => (x as ResamplingEffect)?.Method.Value),
+                Is.EqualTo(new ResamplingMethod?[] { ResamplingMethod.Sinc16 }));
+        }
+        finally
+        {
+            settings.AddAquesTalkResampling.Value = true;
+            settings.AquesTalkResamplingMethod.Value = ResamplingMethod.CatmullRom;
+        }
+
+        static IEnumerable<AudioEffect> Effects(Element element) =>
+            ((AudioEffectGroup)element.Objects.OfType<SourceSound>().Single().Effect.Value!).Children;
     }
 
     [Test, Platform(Exclude = "Win")]

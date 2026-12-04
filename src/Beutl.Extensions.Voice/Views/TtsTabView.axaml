@@ -100,6 +100,7 @@
             <ScrollViewer x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="8" Spacing="24">
                     <views:LocalEngineSetupView x:Name="EngineSetup" ShowCloseButton="False" EngineConnected="EngineConnected" />
+                    <views:AquesTalkResamplingView x:Name="AquesTalkResampling" DataContext="{Binding AquesTalkResampling}" />
                     <views:WebVoiceAssignmentsView x:Name="WebVoiceAssignments" DataContext="{Binding WebVoices}" />
                 </StackPanel>
             </ScrollViewer>

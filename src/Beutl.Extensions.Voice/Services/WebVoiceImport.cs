@@ -51,7 +51,8 @@ internal sealed class WebVoiceImport(
 
         var start = (editor.GetService(typeof(IEditorClock)) as IEditorClock)?.CurrentTime.Value ?? MediaTime.Zero;
         var configuration = editor.GetService(typeof(GlobalConfiguration)) as GlobalConfiguration;
-        Place(scene, history, decoders, context.FileName, page.Text, start, assignment, site.Resampling,
+        Place(scene, history, decoders, context.FileName, page.Text, start, assignment,
+            site.ResampleAsAquesTalk ? TtsLoader.Preferences.AquesTalkResampling : null,
             VoicePlacement.AutoAdjustsDuration(configuration?.EditorConfig));
         if (string.IsNullOrWhiteSpace(page.Text))
             (editor.GetService(typeof(INotificationService)) as INotificationService)?.ShowWarning("本文を読み取れませんでした",
