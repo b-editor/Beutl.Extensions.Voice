@@ -348,13 +348,14 @@ Beutlのブラウザタブで次のサイトから音声をダウンロードす
 
 ## MCPからの操作
 
-Beutl 2.0.0-preview.11 以降のライブMCPに、次の15ツールを追加します。
+Beutl 2.0.0-preview.11 以降のライブMCPに、次の19ツールを追加します。
 BeutlのMCPを有効にし、この拡張機能を読み込むと、接続済みのAIエージェントから利用できます。
-外部エンジンは `voice_register_engine` または通常の[エンジンの設定](#エンジンの設定)で登録できます。Coreのセットアップと外部エンジンの起動はBeutlや各アプリで行ってください。
+インストール済みの外部エンジンの検索・起動・登録と、内蔵CoreのインストールもMCPから行えます。外部エンジンが未インストールの場合、`voice_discover_engines` は公式配布ページを `downloadUrl` として返します。エージェントはブラウザ等で取得・導入したうえで、`voice_setup_engine` の `applicationPath` に場所を指定できます。
 
 | ツール | 用途 |
 | --- | --- |
-| `voice_list_engines` | 内蔵Coreの状態と登録済みエンジン（AquesTalkPlayerを含む）のID・種類・接続先・機能を取得。外部エンジンへの接続は行いません。 |
+| `voice_list_engines` | 内蔵Coreの状態と登録済みエンジン（AquesTalkPlayerを含む）のID・種類・接続先・機能を取得。外部エンジンへの接続は行いません。Coreのインストール進捗も返します。 |
+| `voice_discover_engines` | インストール済みのVOICEVOX・AivisSpeech・SHAREVOX・AquesTalkPlayerを検索し、起動状態・登録状態・アプリの場所・入手先URLを取得。このツール自体は起動・登録・インストールを行いません。 |
 | `voice_list_voices` | `engineId` を指定して、話者UUID・スタイルID・調声機能を取得。省略時は `voicevox-core`。外部エンジンには接続し、AquesTalkPlayerはプリセットを読み込んで最新の一覧を取得します。 |
 | `voice_list_presets` | プリセットID・声の設定・口パクと字幕の有無を取得。 |
 | `voice_generate` | 本文を合成し、新しい読み上げ要素をタイムラインに追加。プリセットの口パク・字幕も反映します。 |
@@ -362,6 +363,9 @@ BeutlのMCPを有効にし、この拡張機能を読み込むと、接続済み
 | `voice_generate_script` | 台本と話者ごとのプリセットを指定して、一括生成・配置。実際の音声長に指定した間隔を加えて並べます。 |
 | `voice_save_preset` | 声の設定や生成済み要素からプリセットを作成・更新。口パク・字幕の設定も保存できます。 |
 | `voice_analyze` | 発音・アクセント・ピッチを含むAudioQueryを取得。音声ファイルや要素は作成しません。AquesTalkPlayerではVOICEVOX Coreで解析し、`analyzeWithVoiceVox` をオンにした声の生成でアクセント位置・アクセント句・ポーズ・読み・疑問形だけを使います。 |
+| `voice_setup_engine` | インストール済みのVOICEVOX・AivisSpeech・SHAREVOX・AquesTalkPlayerを検索し、必要ならアプリを起動して接続を待ち、登録。`applicationPath` で場所を指定できます。 |
+| `voice_install_core` | 内蔵VOICEVOX Coreのインストールをバックグラウンドで開始。進捗は `voice_list_engines` の `coreInstall` で確認します。 |
+| `voice_cancel_core_install` | 実行中のCoreインストールを中止。未完了のダウンロードを削除し、可能な場合は以前のインストールに戻します。 |
 | `voice_register_engine` | HTTPエンジンの接続を確認して登録。同じURLの登録では既存のID・表示名を保持します。 |
 | `voice_set_lip_sync` | 既存音声の口パク候補と連携状態を取得し、連携先を変更・解除します。 |
 | `voice_list_dictionary_words` | 辞書単語を検索・ページングして、単語ID・読み・アクセント句・品詞を取得。対応する品詞と複合アクセントの可否も返します。 |
@@ -483,9 +487,56 @@ MCPで保存した後は、UI側でプリセット一覧を再読み込みする
 本文や声を変える場合は再解析してください。話速・音量などの全体調声には、生成時の声の設定を使います。
 モーラ編集が可能かどうかは `voice_list_voices` の `capabilities.editAccent` で確認できます。AivisSpeechではモーラ編集に対応していません。
 
+### 音声エンジンをセットアップする
+
+インストール済みの外部エンジンと内蔵Coreは、MCPから準備できます。
+
+#### インストール済みの外部エンジンを使う
+
+1. `voice_discover_engines` で、インストール済みのアプリと状態を確認します。
+2. 「インストール済みのアプリを使う」には `voice_setup_engine` を呼び出します。
+   見つからない場合は `applicationPath` にアプリまたは単体エンジンの場所を指定してください。
+3. 結果の `engineId` を `voice_list_voices` や音声生成に使います。
+
+```json
+{
+  "engineKey": "voicevox",
+  "applicationPath": "/Applications/VOICEVOX.app",
+  "launch": true
+}
+```
+
+`engineKey` は `voicevox`・`aivisspeech`・`sharevox`・`aquestalkplayer` のいずれかです。
+起動していないエンジンはアプリを起動し、最大60秒待って接続と話者一覧を確認してから登録します。
+`launch: false` では起動せず、起動済みのエンジンまたはAquesTalkPlayerだけを登録します。
+AquesTalkPlayerはアプリを起動せず、プリセットを読み込んで登録します。
+`applicationPath` は、アプリ本体または単体エンジンの `run` 実行ファイルなど、通常の検索で認識できる場所だけを受け付けます。任意の実行ファイルは起動しません。
+
+`voice_discover_engines` の `state` は `running`（起動済み）・`stopped`（アプリはあるが停止）・`ready`（AquesTalkPlayerを使用可能）・`not_found`・`error` です。
+`action` が `install` の場合はアプリが未インストールです。`downloadUrl` は公式配布ページなので、エージェントがブラウザ等で取得・導入してから `applicationPath` を指定するか、ユーザーに案内してください。
+このツール自体はVOICEVOXなどのアプリをダウンロード・インストールしません。
+
+#### 内蔵VOICEVOX Coreをインストールする
+
+`voice_install_core` はインストールをバックグラウンドで開始し、すぐに状態を返します。
+ダウンロードと展開には時間がかかるため、`voice_list_engines` の `coreInstall` を定期的に確認してください。
+
+```json
+{
+  "force": false
+}
+```
+
+`coreInstall.state` は `not_installed`・`installing`・`cancelling`・`installed`・`cancelled`・`failed`、`progress` は0〜1です。
+`installing` の間に再度呼び出しても、実行中のインストールの進捗を返します。
+インストールを中止するときは `voice_cancel_core_install` を呼び出します。実行中なら `cancelled: true` を返し、未完了のファイルを削除します。
+インストール済みのCoreを入れ直す場合は `force: true` を指定します。
+Core、OpenJTalk辞書、ONNX Runtime、音声モデルをダウンロードするため、ネットワーク接続が必要です。
+完了すると `isInstalled` と `isLoaded` が true になり、`voicevox-core` を他のツールで利用できます。
+
 ### HTTPエンジンを登録する
 
-起動済みエンジンに対して `voice_register_engine` を呼び出します。
+標準の場所にない起動済みエンジンや、別のPCのエンジンは `voice_register_engine` で登録できます。
 
 ```json
 {
@@ -571,6 +622,7 @@ AivisSpeechでは複数の `phrases` と、人名・地名などの拡張品詞�
 ### 外部エンジンに接続できない
 
 外部エンジンを起動し、エンジンの下に表示される接続先URLを確認して再試行してください。
+MCPからは `voice_discover_engines` で場所と状態を確認し、`voice_setup_engine` で起動から登録まで行えます。
 接続できない場合も、入力・設定・既存音声は保持されます。
 
 ### プリセットに保存された接続先や声が見つからない

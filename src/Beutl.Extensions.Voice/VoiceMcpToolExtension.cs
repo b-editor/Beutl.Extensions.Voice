@@ -43,6 +43,10 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
                 "voice_generate_script" => await GenerateScript(call, cancellationToken),
                 "voice_save_preset" => SavePreset(call),
                 "voice_analyze" => await Analyze(call.Arguments, cancellationToken),
+                "voice_discover_engines" => await DiscoverEngines(cancellationToken),
+                "voice_setup_engine" => await SetupEngine(call.Arguments, cancellationToken),
+                "voice_install_core" => InstallCore(call.Arguments),
+                "voice_cancel_core_install" => CancelCoreInstall(),
                 "voice_register_engine" => await RegisterEngine(call.Arguments, cancellationToken),
                 "voice_set_lip_sync" => SetLipSync(call),
                 "voice_list_dictionary_words" => await ListDictionaryWords(call.Arguments, cancellationToken),
@@ -78,7 +82,8 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
                 engine.Version, engine.Capabilities,
                 isInstalled = engine.IsCore ? (bool?)(loader?.IsInstalled == true) : null,
                 isLoaded = engine.IsCore ? (bool?)(loader?.IsLoaded == true) : null
-            }).ToArray()
+            }).ToArray(),
+            coreInstall = DescribeCoreInstall()
         });
     }
 

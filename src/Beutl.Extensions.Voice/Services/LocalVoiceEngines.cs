@@ -5,17 +5,23 @@ using Microsoft.Win32;
 namespace Beutl.Extensions.Voice.Services;
 
 // An engine with a VOICEVOX-compatible HTTP API at Url, or AquesTalkPlayer, which speaks through its command line and
-// has no URL.
-public sealed record LocalVoiceEngine(string Name, string ApplicationName, string Url, bool IsAquesTalkPlayer = false);
+// has no URL. Key is the stable name MCP tools use; DownloadUrl is where a missing application is obtained.
+public sealed record LocalVoiceEngine(
+    string Name, string ApplicationName, string Url, bool IsAquesTalkPlayer = false,
+    string Key = "", string DownloadUrl = "");
 
 internal static class LocalVoiceEngines
 {
     internal static readonly LocalVoiceEngine[] Known =
     [
-        new("VOICEVOX ENGINE", "VOICEVOX", "http://127.0.0.1:50021/"),
-        new("AivisSpeech Engine", "AivisSpeech", "http://127.0.0.1:10101/"),
-        new("SHAREVOX Engine", "SHAREVOX", "http://127.0.0.1:50025/"),
-        new("AquesTalkPlayer", AquesTalkPlayerEngine.ApplicationName, "", IsAquesTalkPlayer: true)
+        new("VOICEVOX ENGINE", "VOICEVOX", "http://127.0.0.1:50021/",
+            Key: "voicevox", DownloadUrl: "https://voicevox.hiroshiba.jp/"),
+        new("AivisSpeech Engine", "AivisSpeech", "http://127.0.0.1:10101/",
+            Key: "aivisspeech", DownloadUrl: "https://aivis-project.com/"),
+        new("SHAREVOX Engine", "SHAREVOX", "http://127.0.0.1:50025/",
+            Key: "sharevox", DownloadUrl: "https://www.sharevox.app/"),
+        new("AquesTalkPlayer", AquesTalkPlayerEngine.ApplicationName, "", IsAquesTalkPlayer: true,
+            Key: "aquestalkplayer", DownloadUrl: "https://www.a-quest.com/products/aquestalkplayer.html")
     ];
 
     // AquesTalkPlayer has no Linux version.
@@ -59,6 +65,37 @@ internal static class LocalVoiceEngines
                 ? File.Exists(Path.Combine(path, "Contents", "Info.plist"))
                     && File.Exists(Path.Combine(path, "Contents", "MacOS", name))
                 : File.Exists(path));
+    }
+
+    // MCP can receive a path without a folder picker, so it only launches the layouts the search recognizes: an app
+    // bundle, the app's own executable, or a standalone engine's run executable.
+    internal static bool IsSupportedApplication(LocalVoiceEngine engine, string path, string platform)
+    {
+        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (engine.IsAquesTalkPlayer) return AquesTalkPlayerEngine.IsApplicationPath(path, AquesTalkPlayerEngine.Host);
+        if (Directory.Exists(path))
+            return platform == "macos" && path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(Path.Combine(path, "Contents", "MacOS", engine.ApplicationName));
+        if (!File.Exists(path)) return false;
+        string name = Path.GetFileName(path);
+        if (platform == "macos")
+        {
+            if (name.Equals("run", StringComparison.Ordinal)) return true;
+            if (!name.Equals(engine.ApplicationName, StringComparison.Ordinal)) return false;
+            string? macos = Path.GetDirectoryName(path);
+            string? contents = macos == null ? null : Path.GetDirectoryName(macos);
+            string? bundle = contents == null ? null : Path.GetDirectoryName(contents);
+            return macos != null && contents != null && bundle != null
+                && Path.GetFileName(macos) == "MacOS" && Path.GetFileName(contents) == "Contents"
+                && Path.GetFileName(bundle).Equals(engine.ApplicationName + ".app", StringComparison.OrdinalIgnoreCase);
+        }
+        if (platform == "windows")
+            return name.Equals(engine.ApplicationName + ".exe", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("run.exe", StringComparison.OrdinalIgnoreCase);
+        return name.Equals(engine.ApplicationName, StringComparison.Ordinal)
+            || name.Equals(engine.ApplicationName.ToLowerInvariant(), StringComparison.Ordinal)
+            || name.Equals(engine.ApplicationName + ".AppImage", StringComparison.Ordinal)
+            || name.Equals("run", StringComparison.Ordinal);
     }
 
     // What was chosen for an app: the app or its executable, or a folder that holds the app, as the folder of a standalone
