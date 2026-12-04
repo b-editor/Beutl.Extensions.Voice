@@ -35,7 +35,9 @@ public class VoiceVoxInstallDialogViewModel
                 CoreInstallService.Error.Subscribe(value => Error.Value = value ?? ""),
                 CoreInstallService.IsCompleted.Subscribe(value => IsCompleted.Value = value));
             CopyStatus();
-            await CoreInstallService.StartOrJoin(force: false);
+            // This dialog is also the repair path for an existing but damaged Core installation, so keep the
+            // installer's original behavior and reinstall when the user asks for it.
+            await CoreInstallService.StartOrJoin(force: true);
         }
         catch (OperationCanceledException)
         {
