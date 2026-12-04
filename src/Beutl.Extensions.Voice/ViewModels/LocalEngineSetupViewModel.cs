@@ -21,6 +21,7 @@ public sealed class LocalEngineCandidateViewModel(LocalVoiceEngine engine)
     public ReactivePropertySlim<bool> IsRegistered { get; } = new();
     internal bool IsUserSelected { get; set; }
     internal VoiceEngineConnection? Connection { get; set; }
+    internal bool Started { get; set; }
 }
 
 public sealed class LocalEngineSetupViewModel : IDisposable
@@ -45,12 +46,13 @@ public sealed class LocalEngineSetupViewModel : IDisposable
     public ReactivePropertySlim<string> Message { get; } = new("");
     public VoiceEngineConnection? SelectedConnection { get; private set; }
 
-    public async Task Refresh()
+    public async Task Refresh(CancellationToken cancellationToken = default)
     {
         if (_disposed || IsBusy.Value) return;
         IsBusy.Value = true;
         Message.Value = "";
-        var cancellationToken = _lifetime.Token;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+        var token = linked.Token;
         try
         {
             var aquesTalkPlayer = AquesTalkPlayerEngine.Registered();
@@ -62,18 +64,19 @@ public sealed class LocalEngineSetupViewModel : IDisposable
                 // one is looked for again.
                 string? path = entry.IsUserSelected ? entry.ApplicationPath.Value
                     : registered?.ApplicationPath is { Length: > 0 } stored && (File.Exists(stored) || Directory.Exists(stored)) ? stored
-                    : await Task.Run(() => _findApplication(entry.Engine), cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
+                    : await Task.Run(() => _findApplication(entry.Engine), token);
+                token.ThrowIfCancellationRequested();
                 entry.ApplicationPath.Value = path;
                 entry.IsRegistered.Value = registered != null;
                 if (entry.Engine.IsAquesTalkPlayer)
                 {
-                    await CheckAquesTalkPlayer(entry, registered, cancellationToken);
+                    await CheckAquesTalkPlayer(entry, registered, token);
                     return;
                 }
-                await Check(entry, registered ?? new VoiceEngineConnection { Url = entry.Engine.Url }, cancellationToken);
+                await Check(entry, registered ?? new VoiceEngineConnection { Url = entry.Engine.Url }, token);
             }));
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception ex) { if (!_disposed) Message.Value = $"確認できませんでした: {ex.Message}"; }
         finally { IsBusy.Value = false; }
@@ -160,14 +163,18 @@ public sealed class LocalEngineSetupViewModel : IDisposable
         }
     }
 
-    public async Task<bool> Use(LocalEngineCandidateViewModel entry)
+    public async Task<bool> Use(LocalEngineCandidateViewModel entry, bool launch = true,
+        CancellationToken cancellationToken = default)
     {
         if (_disposed || IsBusy.Value) return false;
         IsBusy.Value = true;
         Message.Value = "";
+        entry.Started = false;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+        var token = linked.Token;
         try
         {
-            if (entry.Engine.IsAquesTalkPlayer) return await UseAquesTalkPlayer(entry);
+            if (entry.Engine.IsAquesTalkPlayer) return await UseAquesTalkPlayer(entry, cancellationToken, token);
             // Keep the original identity and creation permission throughout startup polling.
             var stored = FindStoredConnection(entry);
             // The app is kept with the engine, so that the next search starts it from there.
@@ -175,14 +182,17 @@ public sealed class LocalEngineSetupViewModel : IDisposable
             {
                 ApplicationPath = entry.ApplicationPath.Value ?? stored?.ApplicationPath ?? ""
             };
-            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
             waiting.CancelAfter(TimeSpan.FromSeconds(60));
             // Recheck before launch: another application may have started the same engine since the search.
             if (!await Check(entry, seed, waiting.Token))
             {
                 if (entry.ApplicationPath.Value is not { } path)
                     throw new InvalidOperationException("アプリを起動してから再検索してください。");
+                if (!launch)
+                    throw new InvalidOperationException("エンジンが起動していません。アプリを起動するか、launch=trueを指定してください。");
                 _startApplication(path);
+                entry.Started = true;
                 while (true)
                 {
                     entry.Status.Value = "エンジンの起動を待っています…";
@@ -195,6 +205,7 @@ public sealed class LocalEngineSetupViewModel : IDisposable
             entry.IsRegistered.Value = true;
             return true;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (OperationCanceledException)
         {
             if (!_disposed) Message.Value = entry.Status.Value = "アプリの初期設定と起動状態を確認して、再検索してください。";
@@ -204,7 +215,8 @@ public sealed class LocalEngineSetupViewModel : IDisposable
         return false;
     }
 
-    private async Task<bool> UseAquesTalkPlayer(LocalEngineCandidateViewModel entry)
+    private async Task<bool> UseAquesTalkPlayer(LocalEngineCandidateViewModel entry, CancellationToken cancellationToken,
+        CancellationToken token)
     {
         try
         {
@@ -212,13 +224,14 @@ public sealed class LocalEngineSetupViewModel : IDisposable
                 ?? throw new InvalidOperationException("AquesTalkPlayerの場所を「アプリの場所を指定…」で指定してください。");
             // Read the presets again: they may have changed in the app since the search. The fixed ID replaces an
             // earlier registration, so there is one AquesTalkPlayer.
-            var connection = await Task.Run(() => AquesTalkPlayerEngine.Discover(path, AquesTalkPlayerEngine.Registered()), _lifetime.Token);
-            _lifetime.Token.ThrowIfCancellationRequested();
+            var connection = await Task.Run(() => AquesTalkPlayerEngine.Discover(path, AquesTalkPlayerEngine.Registered()), token);
+            token.ThrowIfCancellationRequested();
             VoiceEngineStore.Save(connection);
             SelectedConnection = connection;
             entry.IsRegistered.Value = true;
             return true;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception ex) { if (!_disposed) Message.Value = entry.Status.Value = $"追加できませんでした: {ex.Message}"; }
         return false;

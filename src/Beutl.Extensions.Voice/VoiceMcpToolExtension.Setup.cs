@@ -1,0 +1,165 @@
+using System.Text.Json;
+using Beutl.Extensibility;
+using Beutl.Extensions.Voice.Models;
+using Beutl.Extensions.Voice.Services;
+using Beutl.Extensions.Voice.ViewModels;
+using Microsoft.Extensions.Logging;
+
+namespace Beutl.Extensions.Voice;
+
+public sealed partial class VoiceMcpToolExtension
+{
+    // Replaced by tests to point discovery and setup at a local test engine.
+    internal IReadOnlyList<LocalVoiceEngine> LocalEngines { get; set; } = LocalVoiceEngines.Available;
+    internal Func<LocalVoiceEngine, string?> FindLocalEngineApplication { get; set; } = LocalVoiceEngines.FindApplication;
+    internal Action<string> StartLocalEngine { get; set; } = LocalVoiceEngines.StartApplication;
+
+    private async Task<McpToolResult> DiscoverEngines(CancellationToken cancellationToken)
+    {
+        using var model = new LocalEngineSetupViewModel(LocalEngines, FindLocalEngineApplication, _ => { });
+        await model.Refresh(cancellationToken);
+        var registered = VoiceEngineStore.Load();
+        var aquesTalk = registered.FirstOrDefault(connection => connection.IsAquesTalkPlayer);
+        return Json(new
+        {
+            platform = LocalVoiceEngines.CurrentPlatform,
+            message = model.Message.Value,
+            engines = model.Engines.Select(entry => DescribeLocalEngine(entry, registered, aquesTalk)).ToArray(),
+            core = DescribeCoreInstall()
+        });
+    }
+
+    private static object DescribeLocalEngine(LocalEngineCandidateViewModel entry, VoiceEngineConnection[] registered,
+        VoiceEngineConnection? aquesTalk)
+    {
+        var engine = entry.Engine;
+        var stored = engine.IsAquesTalkPlayer ? aquesTalk : VoiceEngineStore.FindByUrl(registered, engine.Url);
+        // AquesTalkPlayer is not a running service. Its presets are read directly so setup can report how many exist.
+        var live = engine.IsAquesTalkPlayer && entry.ApplicationPath.Value is { } path
+            ? TryDiscoverAquesTalk(path, aquesTalk) : entry.Connection;
+        string state = engine.IsAquesTalkPlayer
+            ? entry.ApplicationPath.Value == null ? "not_found" : live != null ? "ready" : "error"
+            : entry.Connection != null ? "running" : entry.ApplicationPath.Value != null ? "stopped" : "not_found";
+        return new
+        {
+            engineKey = engine.Key, engine.Name, engine.ApplicationName,
+            kind = engine.IsAquesTalkPlayer ? "aquestalkplayer" : "http",
+            url = engine.IsAquesTalkPlayer ? null : engine.Url,
+            downloadUrl = engine.DownloadUrl,
+            applicationPath = entry.ApplicationPath.Value,
+            isRegistered = entry.IsRegistered.Value,
+            engineId = stored?.Id,
+            isRunning = engine.IsAquesTalkPlayer ? (bool?)null : entry.Connection != null,
+            state,
+            action = state is "running" or "ready" ? "use" : entry.ApplicationPath.Value != null ? "start" : "install",
+            canSetUp = entry.CanUse.Value,
+            version = (live ?? stored)?.Version,
+            voiceCount = (live ?? stored)?.Voices.Length,
+            detail = entry.Status.Value
+        };
+    }
+
+    private static VoiceEngineConnection? TryDiscoverAquesTalk(string path, VoiceEngineConnection? registered)
+    {
+        try { return AquesTalkPlayerEngine.Discover(path, registered); }
+        catch (Exception ex)
+        {
+            s_logger.LogDebug(ex, "Could not read the AquesTalkPlayer presets at {Path}", path);
+            return null;
+        }
+    }
+
+    private async Task<McpToolResult> SetupEngine(JsonElement arguments, CancellationToken cancellationToken)
+    {
+        string key = arguments.GetProperty("engineKey").GetString()!.Trim();
+        var engine = LocalEngines.FirstOrDefault(item => string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException(
+                $"音声エンジン '{key}' は見つかりません。利用できるキー: {string.Join(", ", LocalEngines.Select(item => item.Key))}");
+        bool launch = !arguments.TryGetProperty("launch", out var launchValue) || launchValue.GetBoolean();
+        string? requestedPath = arguments.TryGetProperty("applicationPath", out var pathValue)
+            ? pathValue.GetString()?.Trim() : null;
+        if (requestedPath is { Length: 0 })
+            throw new ArgumentException("applicationPathにはアプリまたはエンジンの場所を指定してください。");
+        if (requestedPath != null)
+        {
+            var resolved = LocalVoiceEngines.ResolveChosenApplication(engine, requestedPath, LocalVoiceEngines.CurrentPlatform);
+            if (resolved == null || !LocalVoiceEngines.IsSupportedApplication(engine, resolved, LocalVoiceEngines.CurrentPlatform))
+                throw new ArgumentException($"指定した場所に{engine.ApplicationName}が見つかりません: {requestedPath}");
+        }
+
+        using var model = new LocalEngineSetupViewModel([engine], FindLocalEngineApplication, StartLocalEngine);
+        await model.Refresh(cancellationToken);
+        var entry = model.Engines[0];
+        if (requestedPath != null)
+        {
+            model.SelectApplication(entry, requestedPath);
+            if (entry.ApplicationPath.Value == null)
+                throw new InvalidOperationException(entry.Status.Value);
+        }
+        if (!entry.CanUse.Value)
+        {
+            string detail = model.Message.Value is { Length: > 0 } message ? message : entry.Status.Value;
+            throw new InvalidOperationException(
+                $"{engine.Name}をセットアップできません。{detail} 入手先: {engine.DownloadUrl}");
+        }
+        if (!engine.IsAquesTalkPlayer && entry.Connection == null && !launch)
+            throw new InvalidOperationException(
+                $"{engine.Name}は起動していません。アプリを起動するか、launch=trueでセットアップしてください。");
+
+        // Use() rechecks the engine, applies the launch permission, waits for the app and registers it.
+        if (!await model.Use(entry, launch, cancellationToken))
+        {
+            string detail = model.Message.Value is { Length: > 0 } message ? message : entry.Status.Value;
+            throw new InvalidOperationException($"{engine.Name}をセットアップできません。{detail}");
+        }
+
+        var connection = model.SelectedConnection
+            ?? throw new InvalidOperationException($"{engine.Name}を登録できませんでした。");
+        bool isRunning = !engine.IsAquesTalkPlayer && entry.Connection != null;
+        return Json(new
+        {
+            engineId = connection.Id, engineKey = engine.Key,
+            kind = engine.IsAquesTalkPlayer ? "aquestalkplayer" : "http",
+            connection.Name, url = engine.IsAquesTalkPlayer ? null : connection.Url,
+            connection.ApplicationPath, connection.Version, connection.Capabilities,
+            voiceCount = connection.Voices.Length,
+            isRegistered = true, isRunning,
+            started = entry.Started,
+            detail = entry.Status.Value
+        });
+    }
+
+    private static McpToolResult InstallCore(JsonElement arguments)
+    {
+        bool force = arguments.TryGetProperty("force", out var value) && value.GetBoolean();
+        var status = CoreInstallService.Start(force);
+        return Json(new
+        {
+            state = status.State, status.IsInstalled, status.IsLoaded,
+            status.Progress, status.IsIndeterminate, status.Status, status.Error,
+            note = status.State == "installing"
+                ? "インストールはバックグラウンドで続きます。voice_list_enginesのcoreInstallで進捗を確認してください。"
+                : null
+        });
+    }
+
+    private static McpToolResult CancelCoreInstall()
+    {
+        var (cancelled, status) = CoreInstallService.Cancel();
+        return Json(new
+        {
+            cancelled, state = status.State, status.IsInstalled, status.IsLoaded,
+            status.Progress, status.IsIndeterminate, status.Status, status.Error
+        });
+    }
+
+    private static object DescribeCoreInstall()
+    {
+        var status = CoreInstallService.Describe();
+        return new
+        {
+            state = status.State, status.IsInstalled, status.IsLoaded,
+            status.Progress, status.IsIndeterminate, status.Status, status.Error
+        };
+    }
+}

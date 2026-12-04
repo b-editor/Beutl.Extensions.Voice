@@ -34,9 +34,13 @@ public sealed partial class VoiceMcpToolExtension
 
     private static IReadOnlyList<McpToolDefinition> CreateTools() => Array.AsReadOnly<McpToolDefinition>(
     [
-        new("voice_list_engines", "Lists VOICEVOX Core, registered HTTP voice engines and a registered AquesTalkPlayer without connecting to them.")
+        new("voice_list_engines", "Lists VOICEVOX Core, registered HTTP voice engines and a registered AquesTalkPlayer without connecting to them. Also reports VOICEVOX Core installation progress in coreInstall.")
         {
             ReadOnlyHint = true, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = false
+        },
+        new("voice_discover_engines", "Finds installed VOICEVOX, AivisSpeech, SHAREVOX and AquesTalkPlayer applications and reports whether they are running and registered, their application paths, download URLs and VOICEVOX Core installation state. It changes nothing itself. When an app is missing, downloadUrl is its official download page; an agent may obtain and install the app with its own tools, then call voice_setup_engine with applicationPath.")
+        {
+            ReadOnlyHint = true, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = true
         },
         new("voice_list_voices", "Lists live speakers, speech styles and capabilities. AquesTalkPlayer lists each of its presets as a speaker with styleId 0 and the preset's aquesTalkPlayerVoice. Does not install or start engines.", Input("""
             {"engineId":{"type":"string","default":"voicevox-core","description":"ID from voice_list_engines."}}
@@ -93,6 +97,24 @@ public sealed partial class VoiceMcpToolExtension
             """, ["text"], voice: true))
         {
             ReadOnlyHint = true, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = true
+        },
+        new("voice_setup_engine", "Finds an installed local engine, starts its application when it is not running, waits up to 60 seconds for its HTTP API, and registers it globally. Supports voicevox, aivisspeech, sharevox and aquestalkplayer. AquesTalkPlayer only has its presets read and is not started. Supply applicationPath when the app is not in a standard location; accepted layouts are an app bundle, the app executable, or a standalone engine run file beside a valid engine_manifest.json. This tool does not download third-party applications itself: obtain a missing app from the downloadUrl returned by voice_discover_engines, then pass its applicationPath. Returns the engineId for voice_list_voices. Repeat calls refresh the registration.", Input("""
+            {"engineKey":{"type":"string","enum":["voicevox","aivisspeech","sharevox","aquestalkplayer"]},
+             "applicationPath":{"type":"string","description":"The app, its executable, or a folder that contains either."},
+             "launch":{"type":"boolean","default":true,"description":"Start the application when it is not running. false only registers an already running engine or AquesTalkPlayer."}}
+            """, ["engineKey"]))
+        {
+            ReadOnlyHint = false, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = true
+        },
+        new("voice_install_core", "Starts installing or updating the bundled VOICEVOX Core in the background and returns immediately. Poll voice_list_engines coreInstall for progress, status and errors; this call starts nothing when an installation is already running. Downloads Core, the OpenJTalk dictionary, ONNX Runtime and voice models, so it can take several minutes and needs network access. force=true reinstalls an existing installation. Does not install the VOICEVOX, AivisSpeech or SHAREVOX applications.", Input("""
+            {"force":{"type":"boolean","default":false,"description":"Reinstall even when Core is already installed."}}
+            """, []))
+        {
+            ReadOnlyHint = false, DestructiveHint = true, IdempotentHint = true, OpenWorldHint = true
+        },
+        new("voice_cancel_core_install", "Stops a VOICEVOX Core installation started by voice_install_core. The incomplete download is removed and a previous installation is restored when possible. Returns cancelled=true when an installation was running; otherwise it reports the current state without changing anything. No scene Undo.")
+        {
+            ReadOnlyHint = false, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = false
         },
         new("voice_register_engine", "Connects to a VOICEVOX-compatible HTTP engine and registers it globally. Reuses an existing connection ID for the same URL, preserving its name. Returns the ID for voice_list_voices. Does not install or start the engine; no scene Undo.", Input("""
             {"url":{"type":"string"},"name":{"type":"string"}}

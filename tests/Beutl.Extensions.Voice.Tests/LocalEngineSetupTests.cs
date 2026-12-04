@@ -298,6 +298,45 @@ public class LocalEngineSetupTests
     }
 
     [AvaloniaTest]
+    public async Task Use_without_launch_permission_does_not_start_an_engine_that_stopped_after_search()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        int launches = 0;
+        using var model = new LocalEngineSetupViewModel([LocalVoiceEngines.Known[0] with { Url = server.Url }],
+            _ => "/installed/voicevox/run", _ => launches++);
+        await model.Refresh();
+        Assert.That(model.Engines[0].Connection, Is.Not.Null);
+        server.FailDiscovery = true;
+        Assert.That(await model.Use(model.Engines[0], launch: false), Is.False, model.Message.Value);
+        Assert.That(launches, Is.Zero);
+        Assert.That(model.Engines[0].Started, Is.False);
+        Assert.That(model.Message.Value, Does.Contain("launch=true"));
+        Assert.That(VoiceEngineStore.Load(), Is.Empty);
+    }
+
+    [Test]
+    public void AquesTalkPlayer_folders_use_the_app_own_executable_lookup()
+    {
+        var engine = LocalVoiceEngines.Known.Single(x => x.IsAquesTalkPlayer);
+        string folder = Path.Combine(_directory, "aquestalkplayer");
+        Directory.CreateDirectory(folder);
+        string executable = Path.Combine(folder, "AquesTalkPlayer.exe");
+        File.WriteAllText(executable, "");
+        Assert.That(LocalVoiceEngines.ResolveChosenApplication(engine, folder, "windows"), Is.EqualTo(executable));
+        Assert.That(LocalVoiceEngines.IsSupportedApplication(engine, executable, "windows"), Is.True);
+
+        string bundle = Path.Combine(_directory, "AquesTalkPlayer.app");
+        Directory.CreateDirectory(Path.Combine(bundle, "Contents", "MacOS"));
+        File.WriteAllText(Path.Combine(bundle, "Contents", "MacOS", "AquesTalkPlayer"), "");
+        Assert.That(LocalVoiceEngines.ResolveChosenApplication(engine, bundle, "macos"), Is.EqualTo(bundle));
+        Assert.That(LocalVoiceEngines.IsSupportedApplication(engine, bundle, "macos"), Is.True);
+
+        File.Delete(executable);
+        File.WriteAllText(Path.Combine(folder, "unrelated.exe"), "");
+        Assert.That(LocalVoiceEngines.ResolveChosenApplication(engine, folder, "windows"), Is.Null);
+    }
+
+    [AvaloniaTest]
     public async Task Failed_application_launch_is_visible_and_can_be_retried()
     {
         using var server = new HttpVoiceEngineTests.EngineServer { FailDiscovery = true };
