@@ -126,18 +126,22 @@ internal static partial class AquesTalkPlayerEngine
     }
 
     // A chosen path is only accepted when it resolves to the app itself, so MCP cannot start an arbitrary program.
-    internal static bool IsApplicationPath(string path, AquesTalkPlayerHost host)
+    internal static bool IsApplicationPath(string path, AquesTalkPlayerHost host) => IsApplicationPath(path, host.IsMacOS);
+
+    internal static bool IsApplicationPath(string path, string platform) => IsApplicationPath(path, platform == "macos");
+
+    private static bool IsApplicationPath(string path, bool macOS)
     {
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (Directory.Exists(path))
-            path = host.IsMacOS
+            path = macOS
                 ? Path.Combine(path, "Contents", "MacOS", ApplicationName)
                 : Path.Combine(path, ApplicationName + ".exe");
         if (!File.Exists(path)) return false;
-        if (!Path.GetFileName(path).Equals(
-                host.IsMacOS ? ApplicationName : ApplicationName + ".exe", StringComparison.OrdinalIgnoreCase))
+        if (!Path.GetFileName(path).Equals(macOS ? ApplicationName : ApplicationName + ".exe",
+                StringComparison.OrdinalIgnoreCase))
             return false;
-        if (!host.IsMacOS) return true;
+        if (!macOS) return true;
         string? macos = Path.GetDirectoryName(path);
         string? contents = macos == null ? null : Path.GetDirectoryName(macos);
         string? bundle = contents == null ? null : Path.GetDirectoryName(contents);

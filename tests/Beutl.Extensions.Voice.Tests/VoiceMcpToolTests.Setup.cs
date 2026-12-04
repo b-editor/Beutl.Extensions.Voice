@@ -108,12 +108,15 @@ public partial class VoiceMcpToolTests
         {
             applicationPath = Path.Combine(_directory, "VOICEVOX.app");
             Directory.CreateDirectory(Path.Combine(applicationPath, "Contents", "MacOS"));
+            File.WriteAllText(Path.Combine(applicationPath, "Contents", "Info.plist"), "");
             File.WriteAllText(Path.Combine(applicationPath, "Contents", "MacOS", "VOICEVOX"), "");
         }
         else
         {
             applicationPath = Path.Combine(_directory, OperatingSystem.IsWindows() ? "run.exe" : "run");
             File.WriteAllText(applicationPath, "");
+            File.WriteAllText(Path.Combine(_directory, "engine_manifest.json"),
+                """{"uuid":"00000000-0000-0000-0000-000000000001","name":"VOICEVOX ENGINE"}""");
         }
         _extension.LocalEngines = [LocalVoiceEngines.Known[0] with { Url = server.Url }];
         _extension.FindLocalEngineApplication = _ => null;
@@ -126,6 +129,35 @@ public partial class VoiceMcpToolTests
             new { engineKey = "voicevox", applicationPath }));
         Assert.That(data.GetProperty("started").GetBoolean(), Is.True);
         Assert.That(data.GetProperty("applicationPath").GetString(), Is.EqualTo(applicationPath));
+        Assert.That(VoiceEngineStore.Load(), Has.Length.EqualTo(1));
+    }
+
+    [AvaloniaTest]
+    public async Task Setup_requires_an_engine_manifest_beside_a_standalone_run_file()
+    {
+        using var server = new EngineServer { FailDiscovery = true };
+        string folder = Path.Combine(_directory, "standalone");
+        Directory.CreateDirectory(folder);
+        string run = Path.Combine(folder, OperatingSystem.IsWindows() ? "run.exe" : "run");
+        File.WriteAllText(run, "");
+        int launches = 0;
+        _extension.LocalEngines = [LocalVoiceEngines.Known[0] with { Url = server.Url }];
+        _extension.FindLocalEngineApplication = _ => null;
+        _extension.StartLocalEngine = _ =>
+        {
+            launches++;
+            server.FailDiscovery = false;
+        };
+        var rejected = await Invoke("voice_setup_engine", new { engineKey = "voicevox", applicationPath = run });
+        Assert.That(rejected.IsError, Is.True, "A file named run is not enough to identify an engine.");
+        Assert.That(launches, Is.Zero);
+        Assert.That(VoiceEngineStore.Load(), Is.Empty);
+
+        File.WriteAllText(Path.Combine(folder, "engine_manifest.json"),
+            """{"uuid":"00000000-0000-0000-0000-000000000001","name":"VOICEVOX ENGINE"}""");
+        var data = Data(await Invoke("voice_setup_engine", new { engineKey = "voicevox", applicationPath = run }));
+        Assert.That(launches, Is.EqualTo(1));
+        Assert.That(data.GetProperty("started").GetBoolean(), Is.True);
         Assert.That(VoiceEngineStore.Load(), Has.Length.EqualTo(1));
     }
 

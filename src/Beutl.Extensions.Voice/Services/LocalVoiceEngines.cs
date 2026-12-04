@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace Beutl.Extensions.Voice.Services;
@@ -68,34 +69,63 @@ internal static class LocalVoiceEngines
     }
 
     // MCP can receive a path without a folder picker, so it only launches the layouts the search recognizes: an app
-    // bundle, the app's own executable, or a standalone engine's run executable.
+    // bundle, the app's own executable, or a standalone engine's run executable beside engine_manifest.json.
     internal static bool IsSupportedApplication(LocalVoiceEngine engine, string path, string platform)
     {
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        if (engine.IsAquesTalkPlayer) return AquesTalkPlayerEngine.IsApplicationPath(path, AquesTalkPlayerEngine.Host);
+        if (engine.IsAquesTalkPlayer) return AquesTalkPlayerEngine.IsApplicationPath(path, platform);
         if (Directory.Exists(path))
             return platform == "macos" && path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(Path.Combine(path, "Contents", "Info.plist"))
                 && File.Exists(Path.Combine(path, "Contents", "MacOS", engine.ApplicationName));
         if (!File.Exists(path)) return false;
         string name = Path.GetFileName(path);
         if (platform == "macos")
         {
-            if (name.Equals("run", StringComparison.Ordinal)) return true;
+            if (name.Equals("run", StringComparison.Ordinal)) return HasEngineManifest(path);
             if (!name.Equals(engine.ApplicationName, StringComparison.Ordinal)) return false;
             string? macos = Path.GetDirectoryName(path);
             string? contents = macos == null ? null : Path.GetDirectoryName(macos);
             string? bundle = contents == null ? null : Path.GetDirectoryName(contents);
             return macos != null && contents != null && bundle != null
                 && Path.GetFileName(macos) == "MacOS" && Path.GetFileName(contents) == "Contents"
+                && File.Exists(Path.Combine(contents, "Info.plist"))
                 && Path.GetFileName(bundle).Equals(engine.ApplicationName + ".app", StringComparison.OrdinalIgnoreCase);
         }
         if (platform == "windows")
+        {
+            if (name.Equals("run.exe", StringComparison.OrdinalIgnoreCase)) return HasEngineManifest(path);
             return name.Equals(engine.ApplicationName + ".exe", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("run.exe", StringComparison.OrdinalIgnoreCase);
+                && Directory.Exists(Path.Combine(Path.GetDirectoryName(path)!, "resources"));
+        }
         return name.Equals(engine.ApplicationName, StringComparison.Ordinal)
             || name.Equals(engine.ApplicationName.ToLowerInvariant(), StringComparison.Ordinal)
             || name.Equals(engine.ApplicationName + ".AppImage", StringComparison.Ordinal)
-            || name.Equals("run", StringComparison.Ordinal);
+            || (name.Equals("run", StringComparison.Ordinal) && HasEngineManifest(path));
+    }
+
+    private static bool HasEngineManifest(string path)
+    {
+        string? directory = Path.GetDirectoryName(path);
+        if (directory == null) return false;
+        string manifest = Path.Combine(directory, "engine_manifest.json");
+        if (!File.Exists(manifest)) return false;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(manifest));
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("uuid", out var uuid)
+                && uuid.ValueKind == JsonValueKind.String
+                && Guid.TryParse(uuid.GetString(), out _)
+                && root.TryGetProperty("name", out var name)
+                && name.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(name.GetString());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
     }
 
     // What was chosen for an app: the app or its executable, or a folder that holds the app, as the folder of a standalone
@@ -104,6 +134,14 @@ internal static class LocalVoiceEngines
     {
         // The macOS folder picker gives a folder with a separator at the end.
         path = Path.TrimEndingDirectorySeparator(path);
+        if (engine.IsAquesTalkPlayer)
+        {
+            if (!Directory.Exists(path) || path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)) return path;
+            // AquesTalkPlayer's Windows package is an extracted folder that holds AquesTalkPlayer.exe, often one
+            // level below a folder named after the zip. Use its own lookup instead of the HTTP engines' run layout.
+            string executable = Path.Combine(path, AquesTalkPlayerEngine.ApplicationName + ".exe");
+            return File.Exists(executable) ? executable : AquesTalkPlayerEngine.FindApplication([path], platform);
+        }
         if (!Directory.Exists(path) || path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)) return path;
         string run = Path.Combine(path, platform == "windows" ? "run.exe" : "run");
         return FindApplication(engine, [path], platform) ?? (File.Exists(run) ? run : null);

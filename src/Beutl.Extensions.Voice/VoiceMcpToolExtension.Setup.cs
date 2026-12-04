@@ -106,10 +106,8 @@ public sealed partial class VoiceMcpToolExtension
             throw new InvalidOperationException(
                 $"{engine.Name}は起動していません。アプリを起動するか、launch=trueでセットアップしてください。");
 
-        // The app has to be started first. Use() rechecks, launches the application, waits for the engine and registers it.
-        bool needsLaunch = !engine.IsAquesTalkPlayer
-            && entry.ActionText.Value == LocalEngineCandidateViewModel.StartText;
-        if (!await model.Use(entry, cancellationToken))
+        // Use() rechecks the engine, applies the launch permission, waits for the app and registers it.
+        if (!await model.Use(entry, launch, cancellationToken))
         {
             string detail = model.Message.Value is { Length: > 0 } message ? message : entry.Status.Value;
             throw new InvalidOperationException($"{engine.Name}をセットアップできません。{detail}");
@@ -126,7 +124,7 @@ public sealed partial class VoiceMcpToolExtension
             connection.ApplicationPath, connection.Version, connection.Capabilities,
             voiceCount = connection.Voices.Length,
             isRegistered = true, isRunning,
-            started = needsLaunch && isRunning,
+            started = entry.Started,
             detail = entry.Status.Value
         });
     }

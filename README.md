@@ -510,7 +510,7 @@ MCPで保存した後は、UI側でプリセット一覧を再読み込みする
 起動していないエンジンはアプリを起動し、最大60秒待って接続と話者一覧を確認してから登録します。
 `launch: false` では起動せず、起動済みのエンジンまたはAquesTalkPlayerだけを登録します。
 AquesTalkPlayerはアプリを起動せず、プリセットを読み込んで登録します。
-`applicationPath` は、アプリ本体または単体エンジンの `run` 実行ファイルなど、通常の検索で認識できる場所だけを受け付けます。任意の実行ファイルは起動しません。
+`applicationPath` は、アプリ本体または単体エンジンの `run` 実行ファイルなど、通常の検索で認識できる場所だけを受け付けます。単体エンジンの `run` / `run.exe` は同じフォルダーの `engine_manifest.json`（`uuid` と `name`）を確認し、Windowsのアプリ実行ファイルは `resources` フォルダーも確認します。任意の実行ファイルは起動しません。
 
 `voice_discover_engines` の `state` は `running`（起動済み）・`stopped`（アプリはあるが停止）・`ready`（AquesTalkPlayerを使用可能）・`not_found`・`error` です。
 `action` が `install` の場合はアプリが未インストールです。`downloadUrl` は公式配布ページなので、エージェントがブラウザ等で取得・導入してから `applicationPath` を指定するか、ユーザーに案内してください。

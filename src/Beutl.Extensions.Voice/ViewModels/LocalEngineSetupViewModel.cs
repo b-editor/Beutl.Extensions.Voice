@@ -21,6 +21,7 @@ public sealed class LocalEngineCandidateViewModel(LocalVoiceEngine engine)
     public ReactivePropertySlim<bool> IsRegistered { get; } = new();
     internal bool IsUserSelected { get; set; }
     internal VoiceEngineConnection? Connection { get; set; }
+    internal bool Started { get; set; }
 }
 
 public sealed class LocalEngineSetupViewModel : IDisposable
@@ -162,11 +163,13 @@ public sealed class LocalEngineSetupViewModel : IDisposable
         }
     }
 
-    public async Task<bool> Use(LocalEngineCandidateViewModel entry, CancellationToken cancellationToken = default)
+    public async Task<bool> Use(LocalEngineCandidateViewModel entry, bool launch = true,
+        CancellationToken cancellationToken = default)
     {
         if (_disposed || IsBusy.Value) return false;
         IsBusy.Value = true;
         Message.Value = "";
+        entry.Started = false;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
         var token = linked.Token;
         try
@@ -186,7 +189,10 @@ public sealed class LocalEngineSetupViewModel : IDisposable
             {
                 if (entry.ApplicationPath.Value is not { } path)
                     throw new InvalidOperationException("アプリを起動してから再検索してください。");
+                if (!launch)
+                    throw new InvalidOperationException("エンジンが起動していません。アプリを起動するか、launch=trueを指定してください。");
                 _startApplication(path);
+                entry.Started = true;
                 while (true)
                 {
                     entry.Status.Value = "エンジンの起動を待っています…";
