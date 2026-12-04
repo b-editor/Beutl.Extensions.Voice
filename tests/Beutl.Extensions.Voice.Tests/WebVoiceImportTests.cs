@@ -192,7 +192,7 @@ public class WebVoiceImportTests
     }
 
     [AvaloniaTest]
-    public async Task Speech_from_Yukumo_is_resampled_with_Lagrange_before_any_other_effect()
+    public async Task Speech_from_Yukumo_is_resampled_as_the_settings_say_before_any_other_effect()
     {
         using var editor = Editor();
         WebVoiceAssignmentStore.Save(StorePath, new WebVoiceAssignment { SiteId = "yukumo", VoiceId = "aqtk1-f1", VoiceName = "AT1-F1(ゆっくり)" });
@@ -204,17 +204,26 @@ public class WebVoiceImportTests
         editor.Seek(MediaTime.FromSeconds(3));
         await import.ImportAsync(new BrowserDownloadImportContext(editor, Download(), Offer(WebVoiceSites.YukkuriVoiceMaker),
             PageData(Line, "f1", "女声1 (f1)")), CancellationToken.None);
+        editor.Seek(MediaTime.FromSeconds(6));
+        TtsLoader.Preferences.AddAquesTalkResampling.Value = false;
+        try
+        {
+            await import.ImportAsync(new BrowserDownloadImportContext(editor, Download(), Offer(WebVoiceSites.Yukumo, "yukumo_0002.mp3"),
+                PageData(Line, "aqtk1-f1", "AT1-F1(ゆっくり)")), CancellationToken.None);
+        }
+        finally { TtsLoader.Preferences.AddAquesTalkResampling.Value = true; }
 
         var effects = editor.Scene.Children.OrderBy(x => x.Start.Value)
             .Select(x => ((AudioEffectGroup)x.Objects.OfType<SourceSound>().Single().Effect.Value!).Children.ToArray())
             .ToArray();
         Assert.Multiple(() =>
         {
-            Assert.That(effects, Has.Length.EqualTo(2));
+            Assert.That(effects, Has.Length.EqualTo(3));
             Assert.That(effects[0].Select(x => (x as ResamplingEffect)?.Method.Value),
-                Is.EqualTo(new ResamplingMethod?[] { ResamplingMethod.Lagrange }));
+                Is.EqualTo(new ResamplingMethod?[] { ResamplingMethod.CatmullRom }));
             // The maker's speech keeps the conversion that follows the effects.
             Assert.That(effects[1], Is.Empty);
+            Assert.That(effects[2], Is.Empty, "The extension settings turn the resampling off.");
         });
     }
 

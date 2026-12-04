@@ -9,6 +9,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Beutl.Audio.Effects;
 using Beutl.Extensions.Voice.Models;
 using Beutl.Extensions.Voice.Services;
 using Beutl.Extensions.Voice.ViewModels;
@@ -102,6 +103,83 @@ public class CoreSetupTests
         Assert.That(restored.ShouldPrompt, Is.False);
         restored.HideCoreInstallPrompt.Value = false;
         Assert.That(restored.ShouldPrompt, Is.True, "The extension settings can enable prompts again.");
+    }
+
+    [Test]
+    public void Resampling_of_AquesTalk_speech_is_saved_in_extension_settings()
+    {
+        var settings = new VoiceExtensionSettings();
+        Assert.That(settings.AquesTalkResampling, Is.EqualTo(ResamplingMethod.CatmullRom));
+        int saves = 0;
+        settings.ConfigurationChanged += (_, _) => saves++;
+        settings.AquesTalkResamplingMethod.Value = ResamplingMethod.Lagrange;
+        settings.AddAquesTalkResampling.Value = false;
+        Assert.That(saves, Is.EqualTo(2));
+
+        var restored = new VoiceExtensionSettings();
+        CoreSerializer.PopulateFromJsonObject(restored, CoreSerializer.SerializeToJsonObject(settings));
+        Assert.That(restored.AquesTalkResampling, Is.Null);
+        restored.AddAquesTalkResampling.Value = true;
+        Assert.That(restored.AquesTalkResampling, Is.EqualTo(ResamplingMethod.Lagrange));
+    }
+
+    [AvaloniaTest]
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Resampling_of_AquesTalk_speech_is_chosen_in_the_tabs_settings(bool light)
+    {
+        var settings = TtsLoader.Preferences;
+        using var editor = new TestEditor(Path.Combine(_directory, "scene.bescene"));
+        using var speech = new TtsTabViewModel(new(), editor);
+        using var other = new TtsTabViewModel(new(), editor);
+        var view = new TtsTabView { DataContext = speech };
+        var engines = view.FindControl<LocalEngineSetupView>("EngineSetup")!;
+        (engines.DataContext as LocalEngineSetupViewModel)?.Dispose();
+        using var setup = new LocalEngineSetupViewModel([]);
+        engines.DataContext = setup;
+        var window = new Window
+        {
+            Width = 320, Height = 600, Content = view, RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark
+        };
+        window.Show();
+        try
+        {
+            speech.SelectedPage.Value = 3;
+            window.UpdateLayout();
+            var resampling = view.FindControl<AquesTalkResamplingView>("AquesTalkResampling")!;
+            var add = resampling.FindControl<CheckBox>("AddResamplingCheckBox")!;
+            var method = resampling.FindControl<ComboBox>("ResamplingMethodSelector")!;
+            Assert.That(add.IsChecked, Is.True);
+            Assert.That((method.SelectedItem as ResamplingChoice)?.Method, Is.EqualTo(ResamplingMethod.CatmullRom));
+            Assert.That(method.ItemCount, Is.EqualTo(Enum.GetValues<ResamplingMethod>().Length));
+            Capture("on");
+
+            method.SelectedIndex = (int)ResamplingMethod.Sinc64;
+            Assert.That(settings.AquesTalkResampling, Is.EqualTo(ResamplingMethod.Sinc64));
+            Assert.That(other.AquesTalkResampling.Selected.Value!.Method, Is.EqualTo(ResamplingMethod.Sinc64), "Open tabs agree.");
+            add.IsChecked = false;
+            Assert.That(settings.AquesTalkResampling, Is.Null);
+            Assert.That(method.IsEffectivelyEnabled, Is.False);
+            Capture("off");
+
+            // Changes on the extension's own settings page show in the tab.
+            settings.AddAquesTalkResampling.Value = true;
+            settings.AquesTalkResamplingMethod.Value = ResamplingMethod.Linear;
+            Assert.That(add.IsChecked, Is.True);
+            Assert.That((method.SelectedItem as ResamplingChoice)?.Method, Is.EqualTo(ResamplingMethod.Linear));
+        }
+        finally { window.Close(); }
+        Assert.That(settings.AquesTalkResampling, Is.EqualTo(ResamplingMethod.Linear), "Closing the tab keeps the choice.");
+
+        void Capture(string state)
+        {
+            if (Environment.GetEnvironmentVariable("VOICE_TEST_CAPTURES") is not { Length: > 0 } directory) return;
+            Directory.CreateDirectory(directory);
+            window.UpdateLayout();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
+            using var frame = window.CaptureRenderedFrame()!;
+            frame.Save(Path.Combine(directory, $"aquestalk-resampling-{state}-{(light ? "light" : "dark")}.png"), new PngBitmapEncoderOptions());
+        }
     }
 
     [AvaloniaTest]

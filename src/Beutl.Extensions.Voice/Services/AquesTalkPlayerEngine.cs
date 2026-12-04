@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Beutl.Audio.Effects;
 using Beutl.Extensions.Voice.Models;
 using Beutl.Logging;
 using Microsoft.Extensions.Logging;
@@ -52,11 +51,6 @@ internal static partial class AquesTalkPlayerEngine
         // Accents analyzed by VOICEVOX reach the app as phonetic symbols; pitches have no way there.
         EditAccent = true, EditPitch = false
     };
-
-    // AquesTalkPlayer speaks at its engines' own rates, such as 8 kHz, and like the speech from the Yukumo site it
-    // sounds muffled through the conversion that otherwise follows the effects. Its speech is converted with this both
-    // in the preview and on the timeline.
-    public const ResamplingMethod Resampling = ResamplingMethod.Lagrange;
 
     internal static AquesTalkPlayerHost Host { get; set; } = AquesTalkPlayerHost.Current;
     internal static TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(60);
@@ -244,7 +238,7 @@ internal static partial class AquesTalkPlayerEngine
                 EngineName = connection.Name, EngineUuid = "", EngineVersion = connection.Version,
                 SpeakerName = preset?.Name ?? settings.SpeakerName, StyleName = voice?.StyleName ?? settings.StyleName,
                 ModelVersion = preset?.Version ?? settings.ModelVersion, AquesTalkPlayerVoice = voice
-            }, Resampling);
+            }, TtsLoader.Preferences.AquesTalkResampling);
         }
         finally { s_gate.Release(); }
     }

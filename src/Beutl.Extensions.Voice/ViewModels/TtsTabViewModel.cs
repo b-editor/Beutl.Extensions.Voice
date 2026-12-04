@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Threading;
-using Beutl.Audio.Effects;
 using Beutl.Configuration;
 using Beutl.Extensibility;
 using Beutl.Extensions.Voice.Models;
@@ -65,6 +64,7 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
     public LipSyncSelectionViewModel LipSync { get; }
     public SubtitleSelectionViewModel Subtitles { get; }
     public WebVoiceAssignmentsViewModel WebVoices { get; }
+    public AquesTalkResamplingViewModel AquesTalkResampling { get; } = new(TtsLoader.Preferences);
 
     private void ShowError(string title, string message) =>
         Dispatcher.UIThread.Post(() => _notifications?.ShowError(title, message));
@@ -142,12 +142,8 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
     }
 
     // Speech that is resampled on the timeline plays converted to the scene's rate in the same way.
-    internal byte[] PreviewWave(VoiceSynthesisResult output) => output.Resampling switch
-    {
-        null => output.Wave,
-        ResamplingMethod.Lagrange => VoiceWave.ResampleLagrange(output.Wave, _scene.GetSampleRate()),
-        var method => throw new NotSupportedException($"試聴では{method}でのリサンプリングに対応していません。")
-    };
+    internal byte[] PreviewWave(VoiceSynthesisResult output) => output.Resampling is { } method
+        ? VoiceWave.Resample(output.Wave, _scene.GetSampleRate(), method) : output.Wave;
 
     public void WriteToJson(JsonObject json)
     {
@@ -210,6 +206,7 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
         Dictionary.Dispose();
         Script.Dispose();
         WebVoices.Dispose();
+        AquesTalkResampling.Dispose();
         base.Dispose();
     }
 }

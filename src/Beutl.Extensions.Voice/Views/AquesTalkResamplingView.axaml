@@ -1,0 +1,27 @@
+<UserControl x:Class="Beutl.Extensions.Voice.Views.AquesTalkResamplingView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Beutl.Extensions.Voice.ViewModels"
+             x:CompileBindings="True" x:DataType="vm:AquesTalkResamplingViewModel">
+    <StackPanel Spacing="8">
+        <TextBlock Text="AquesTalkのリサンプリング" FontWeight="SemiBold" />
+        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="AquesTalkPlayerとゆくも!の音声に使います。追加済みのリサンプリングは変わりません。" />
+        <CheckBox x:Name="AddResamplingCheckBox" IsChecked="{Binding IsEnabled.Value, Mode=TwoWay}"
+                  ToolTip.Tip="オフにすると、Beutl標準のサンプリングレート変換を使います">
+            <TextBlock Text="リサンプリングを追加する" TextWrapping="Wrap" />
+        </CheckBox>
+        <Grid ColumnDefinitions="Auto,8,*" IsEnabled="{Binding IsEnabled.Value}">
+            <TextBlock Text="方式" VerticalAlignment="Center" />
+            <ComboBox x:Name="ResamplingMethodSelector" Grid.Column="2" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="リサンプリングの方式"
+                      ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected.Value, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ResamplingChoice">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </Grid>
+    </StackPanel>
+</UserControl>
