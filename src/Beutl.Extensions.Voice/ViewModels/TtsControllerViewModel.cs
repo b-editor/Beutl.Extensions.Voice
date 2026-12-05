@@ -212,7 +212,9 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
                 {
                     var (_, current) = GetEditableTarget();
                     return (current, _history!);
-                }, cancellation.Token, updateLipSync: updateLipSync,
+                }, cancellation.Token,
+                autoAdjustDuration: VoicePlacement.AutoAdjustsDuration(_editorConfig),
+                updateLipSync: updateLipSync,
                 expectedLipSyncGroup: updateLipSync != null ? lipSyncGroup : null);
             // Creating happens once; the next regeneration reuses the character it made.
             if (createNew) CreateNewLipSyncCharacter = false;

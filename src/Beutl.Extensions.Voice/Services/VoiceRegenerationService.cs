@@ -5,7 +5,9 @@ using Beutl.Editor;
 using Beutl.Extensions.Voice.Models;
 using Beutl.Extensions.Voice.Operators;
 using Beutl.Logging;
+using Beutl.Media;
 using Beutl.Media.Source;
+using Beutl.Media.Wave;
 using Beutl.ProjectSystem;
 using Microsoft.Extensions.Logging;
 
@@ -42,8 +44,8 @@ internal static class VoiceRegenerationService
 
     public static async Task RegenerateAsync(TtsController controller, VoiceGeneration request, AudioQueryModel? query,
         Func<(Scene Scene, HistoryManager History)> getEditor, CancellationToken cancellationToken = default,
-        bool replacePreset = false, VoicePreset? preset = null, Action? updateLipSync = null,
-        Guid? expectedLipSyncGroup = null)
+        bool replacePreset = false, VoicePreset? preset = null, bool autoAdjustDuration = false,
+        Action? updateLipSync = null, Guid? expectedLipSyncGroup = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(request.Text)) throw new InvalidOperationException("テキストを入力してください。");
@@ -60,6 +62,8 @@ internal static class VoiceRegenerationService
         var previousPreset = controller.AppliedPreset.Value;
         var previousGeneration = controller.Generation.Value;
         var previousDraft = controller.Draft.Value;
+        var previousName = element.Name.Value;
+        var previousLength = element.Length.Value;
         var subtitleUpdates = VoiceSubtitles.PrepareUpdate(controller, request.Text);
         _ = VoiceSynthesisService.GetOutputDirectory(scene);
         string? path = null;
@@ -73,6 +77,7 @@ internal static class VoiceRegenerationService
             path = Path.Combine(directory, $"{Guid.NewGuid()}.wav");
             await File.WriteAllBytesAsync(path, output.Wave, cancellationToken);
             var history = ValidateTarget();
+            var length = ReadDuration(path);
             var nextSource = SoundSource.Open(path);
             // Speech that its engine asks to resample is resampled as when it was added; a disabled resampling stays as
             // the user left it.
@@ -80,9 +85,18 @@ internal static class VoiceRegenerationService
                 && !effects.Children.OfType<ResamplingEffect>().Any() ? method : (ResamplingMethod?)null;
             history.ExecuteInTransaction(() =>
             {
+                // Recheck under the history lock so a concurrent regeneration or timeline edit cannot be overwritten
+                // between the checks made after synthesis and the writes below.
+                _ = ValidateTarget();
                 if (resampling is { } added) VoiceElementFactory.AddResampling(sound, added);
-                VoiceSubtitles.Update(controller, subtitleUpdates);
+                var captionEnd = VoiceSubtitles.Update(controller, subtitleUpdates, length);
                 sound.Source.Value = nextSource;
+                element.Name.Value = VoiceElementFactory.Name(request.Text);
+                element.Length.Value = length;
+                ExtendCharacter(scene, controller, element.Range, autoAdjustDuration);
+                var contentEnd = captionEnd is { } end && end > element.Range.End ? end : element.Range.End;
+                if (autoAdjustDuration && scene.Start.Value + scene.Duration.Value < contentEnd)
+                    scene.Duration.Value = contentEnd - scene.Start.Value;
                 controller.Text.Value = request.Text;
                 if (replacePreset) controller.AppliedPreset.Value = preset;
                 controller.Generation.Value = request with { Settings = output.Settings, AudioQueryJson = output.Json };
@@ -106,13 +120,39 @@ internal static class VoiceRegenerationService
                 || element.FindHierarchicalParent<Scene>() != scene || !element.Objects.Contains(controller)
                 || !element.Objects.Contains(sound) || sound.Source.Value != source
                 || controller.Text.Value != previousText || controller.AppliedPreset.Value != previousPreset
-                || controller.Generation.Value != previousGeneration || controller.Draft.Value != previousDraft)
+                || controller.Generation.Value != previousGeneration || controller.Draft.Value != previousDraft
+                || element.Name.Value != previousName || element.Length.Value != previousLength)
                 throw new InvalidOperationException("生成中に対象の設定が変わりました。もう一度再生成してください。");
             if (expectedLipSyncGroup is { } group && controller.LipSyncGroupId.Value != group)
                 throw new InvalidOperationException("生成中に立ち絵の連携が変わりました。もう一度再生成してください。");
             if (scene.IsElementLocked(element))
                 throw new InvalidOperationException("読み上げ要素またはレイヤーがロックされています。");
             return current.History;
+        }
+
+        MediaTime ReadDuration(string file)
+        {
+            try
+            {
+                using var reader = new WaveReader(file);
+                var duration = MediaTime.FromSeconds(reader.AudioInfo.Duration.ToDouble());
+                if (duration > MediaTime.Zero) return duration;
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("生成した音声の長さを取得できませんでした。", ex);
+            }
+
+            throw new InvalidOperationException("生成した音声の長さを取得できませんでした。");
+        }
+
+        static void ExtendCharacter(Scene scene, TtsController controller, TimeRange range, bool autoAdjustDuration)
+        {
+            if (controller.LipSyncGroupId.Value == Guid.Empty) return;
+            var target = PsdLipSync.Targets(scene)
+                .FirstOrDefault(x => PsdLipSync.GroupOf(x) == controller.LipSyncGroupId.Value);
+            if (target != null)
+                PsdLipSyncPresets.Extend(scene, target, range, autoAdjustDuration: autoAdjustDuration);
         }
     }
 }

@@ -72,7 +72,8 @@ public sealed partial class VoiceMcpToolExtension
         var query = GetAnalysisQuery(request.Analysis, generation.Text, generation.Settings)
             ?? VoiceRegenerationService.CaptureQuery(controller, generation);
         await VoiceRegenerationService.RegenerateAsync(controller, generation, query,
-            () => GetEditor(call.EditorContext, scene), cancellationToken, replacePreset, preset);
+            () => GetEditor(call.EditorContext, scene), cancellationToken, replacePreset, preset,
+            autoAdjustDuration: AutoAdjustsDuration(call.EditorContext));
         return Json(DescribeSpeech(scene, element));
     }
 

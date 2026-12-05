@@ -177,7 +177,10 @@ public partial class VoiceMcpToolTests
         Assert.That(server.LastQuery!["accent_phrases"]![0]!["moras"]![0]!["pitch"]!.GetValue<double>(), Is.EqualTo(6.4));
         Assert.That(controller.Generation.Value!.Settings.SpeedScale, Is.EqualTo(1.4));
         Assert.That(element.Start.Value, Is.EqualTo(MediaTime.FromSeconds(2)));
-        Assert.That(element.Length.Value, Is.EqualTo(MediaTime.FromSeconds(0.1)));
+        Assert.That(element.Name.Value, Is.EqualTo("original"));
+        Assert.That(element.Length.Value, Is.EqualTo(MediaTime.FromSeconds(0.2)));
+        Assert.That(caption.Name.Value, Is.EqualTo("字幕: original"));
+        Assert.That(caption.Length.Value, Is.EqualTo(MediaTime.FromSeconds(0.2)));
         Assert.That(sound.OffsetPosition.Value, Is.EqualTo(MediaTime.FromSeconds(0.03)));
         Assert.That(sound.Speed.Value, Is.EqualTo(120));
         Assert.That(sound.Source.Value!.Uri.LocalPath, Is.Not.EqualTo(originalPath));
@@ -187,6 +190,8 @@ public partial class VoiceMcpToolTests
         Assert.That(controller.Text.Value, Is.EqualTo("new text"));
         Assert.That(controller.AppliedPreset.Value, Is.Null);
         Assert.That(text.Text.Value, Is.EqualTo("new text"));
+        Assert.That(element.Name.Value, Is.EqualTo("new text"));
+        Assert.That(caption.Name.Value, Is.EqualTo("字幕: new text"));
         Assert.That(server.LastText, Is.EqualTo("new text"));
         Assert.That(server.LastQuery!["accent_phrases"]![0]!["moras"]![0]!["pitch"]!.GetValue<double>(), Is.EqualTo(5));
         Assert.That(editor.Scene.Children, Has.Count.EqualTo(2));
@@ -195,9 +200,14 @@ public partial class VoiceMcpToolTests
         Assert.That(controller.Generation.Value, Is.EqualTo(previous));
         Assert.That(controller.Text.Value, Is.EqualTo("original"));
         Assert.That(text.Text.Value, Is.EqualTo("original"));
+        Assert.That(element.Name.Value, Is.EqualTo("original"));
+        Assert.That(element.Length.Value, Is.EqualTo(MediaTime.FromSeconds(0.2)));
+        Assert.That(caption.Name.Value, Is.EqualTo("字幕: original"));
         Assert.That(sound.Source.Value!.Uri.LocalPath, Is.EqualTo(previousPath));
         Assert.That(editor.History.Redo(), Is.True);
         Assert.That(text.Text.Value, Is.EqualTo("new text"));
+        Assert.That(element.Name.Value, Is.EqualTo("new text"));
+        Assert.That(caption.Name.Value, Is.EqualTo("字幕: new text"));
     }
 
     [AvaloniaTest]

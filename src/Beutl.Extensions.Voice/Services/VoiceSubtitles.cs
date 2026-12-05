@@ -84,7 +84,7 @@ internal static class VoiceSubtitles
         }
         caption.AddObject(new SubtitleController { SourceId = { Value = controller.Id.Value }, TextBindings = { Value = bindings } });
         caption.Uri = RandomFileNameGenerator.GenerateUri(scene.Uri!, "belm");
-        caption.Name.Value = "字幕: " + text.ReplaceLineEndings(" ");
+        caption.Name.Value = CaptionName(text);
         caption.IsLocked.Value = false;
         caption.IsEnabled.Value = true;
         caption.Start.Value = speech.Start.Value;
@@ -111,26 +111,42 @@ internal static class VoiceSubtitles
     }
 
     internal sealed record TextUpdate(SubtitleController Link, TextBlock Target, string? Previous, string Next);
-    internal sealed record UpdateSnapshot(string Text, TextUpdate[] Targets);
+    internal sealed record CaptionUpdate(Element Element, SubtitleController[] Links, string? PreviousName, MediaTime PreviousLength);
+    internal sealed record UpdateSnapshot(string Text, TextUpdate[] Targets, CaptionUpdate[] Captions);
 
-    private static IEnumerable<(SubtitleController Link, TextBlock Target, SubtitleTextBinding Binding)> LinkedTargets(TtsController controller) =>
+    public static string CaptionName(string text) => "字幕: " + VoiceElementFactory.Name(text);
+
+    private static IEnumerable<(SubtitleController Link, Element Element)> LinkedLinks(TtsController controller) =>
         controller.FindHierarchicalParent<Scene>()!.EnumerateAllChildren<SubtitleController>()
             .Where(x => x.IsEnabled.Value && x.SourceId.Value == controller.Id.Value)
-            .SelectMany(link => link.FindHierarchicalParent<Element>()!.EnumerateAllChildren<TextBlock>()
-                .Select(target => (Target: target, Binding: link.TextBindings.Value.FirstOrDefault(x => x.TextId == target.Id.Value)))
-                .Where(x => x.Binding != null)
-                .Select(x => (link, x.Target, x.Binding!)));
+            .Select(link => (Link: link, Element: link.FindHierarchicalParent<Element>()!));
+
+    private static IEnumerable<(Element Element, SubtitleController[] Links)> LinkedCaptions(TtsController controller) =>
+        LinkedLinks(controller)
+            .GroupBy(x => x.Element.Id.Value)
+            .Select(x => (x.First().Element, x.Select(link => link.Link).ToArray()));
+
+    private static IEnumerable<(SubtitleController Link, TextBlock Target, SubtitleTextBinding Binding)> LinkedTargets(TtsController controller) =>
+        LinkedLinks(controller)
+            .SelectMany(x => x.Element.EnumerateAllChildren<TextBlock>()
+                .Select(target => (Target: target, Binding: x.Link.TextBindings.Value.FirstOrDefault(item => item.TextId == target.Id.Value)))
+                .Where(item => item.Binding != null)
+                .Select(item => (x.Link, item.Target, item.Binding!)));
 
     public static UpdateSnapshot PrepareUpdate(TtsController controller, string text)
     {
         var scene = controller.FindHierarchicalParent<Scene>()!;
         var updates = LinkedTargets(controller)
             .Select(x => new TextUpdate(x.Link, x.Target, x.Target.Text.Value, x.Binding.Pattern.Replace(Placeholder, text))).ToArray();
-        ValidateUpdates(scene, controller, updates);
-        return new(text, updates);
+        var captions = LinkedCaptions(controller)
+            .Select(x => new CaptionUpdate(x.Element, x.Links, x.Element.Name.Value, x.Element.Length.Value)).ToArray();
+        ValidateUpdates(scene, controller, updates, captions, text, length: null);
+        return new(text, updates, captions);
     }
 
-    public static void Update(TtsController controller, UpdateSnapshot snapshot)
+    public static MediaTime? Update(TtsController controller, UpdateSnapshot snapshot) => Update(controller, snapshot, null);
+
+    public static MediaTime? Update(TtsController controller, UpdateSnapshot snapshot, MediaTime? length)
     {
         var scene = controller.FindHierarchicalParent<Scene>()!;
         // A newly linked target may need an update that was not captured before synthesis.
@@ -138,8 +154,25 @@ internal static class VoiceSubtitles
         if (LinkedTargets(controller).Any(x => x.Target.Text.Value != x.Binding.Pattern.Replace(Placeholder, snapshot.Text)
                 && !snapshot.Targets.Any(saved => saved.Link == x.Link && saved.Target == x.Target)))
             throw new InvalidOperationException("生成中に更新する字幕が追加されました。もう一度再生成してください。");
-        ValidateUpdates(scene, controller, snapshot.Targets);
+        if (LinkedCaptions(controller).Any(x =>
+                {
+                    var saved = snapshot.Captions.FirstOrDefault(item => item.Element == x.Element);
+                    return (saved == null || x.Links.Any(link => !saved.Links.Contains(link)))
+                        && (x.Element.Name.Value != CaptionName(snapshot.Text)
+                            || length is { } value && x.Element.Length.Value != value);
+                }))
+            throw new InvalidOperationException("生成中に更新する字幕が追加されました。もう一度再生成してください。");
+        ValidateUpdates(scene, controller, snapshot.Targets, snapshot.Captions, snapshot.Text, length);
         foreach (var update in snapshot.Targets.Where(x => ShouldUpdate(scene, controller, x))) update.Target.Text.Value = update.Next;
+        MediaTime? latestEnd = null;
+        foreach (var update in snapshot.Captions.Where(x => ShouldUpdate(scene, controller, x, snapshot.Text, length)))
+        {
+            update.Element.Name.Value = CaptionName(snapshot.Text);
+            if (length is { } value) update.Element.Length.Value = value;
+            var end = update.Element.Range.End;
+            if (latestEnd == null || end > latestEnd) latestEnd = end;
+        }
+        return latestEnd;
     }
 
     private static bool ShouldUpdate(Scene scene, TtsController controller, TextUpdate update) => update.Previous != update.Next
@@ -148,7 +181,15 @@ internal static class VoiceSubtitles
         && update.Target.FindHierarchicalParent<Scene>() == scene
         && update.Link.FindHierarchicalParent<Element>() == update.Target.FindHierarchicalParent<Element>();
 
-    private static void ValidateUpdates(Scene scene, TtsController controller, IReadOnlyList<TextUpdate> updates)
+    private static bool ShouldUpdate(Scene scene, TtsController controller, CaptionUpdate update, string text, MediaTime? length) =>
+        update.Links.Any(link => link.IsEnabled.Value
+            && link.SourceId.Value == controller.Id.Value
+            && link.FindHierarchicalParent<Element>() == update.Element)
+        && update.Element.FindHierarchicalParent<Scene>() == scene
+        && (update.Element.Name.Value != CaptionName(text) || length is { } value && update.Element.Length.Value != value);
+
+    private static void ValidateUpdates(Scene scene, TtsController controller, IReadOnlyList<TextUpdate> updates,
+        IReadOnlyList<CaptionUpdate> captions, string text, MediaTime? length)
     {
         foreach (var update in updates.Where(x => ShouldUpdate(scene, controller, x)))
         {
@@ -158,6 +199,16 @@ internal static class VoiceSubtitles
                 throw new InvalidOperationException("更新する字幕の本文に式が設定されています。式を解除するか字幕連携を無効にしてください。");
             if (update.Target.Text.Value != update.Previous)
                 throw new InvalidOperationException("生成中に字幕の本文が変わりました。もう一度再生成してください。");
+        }
+
+        foreach (var update in captions.Where(x => ShouldUpdate(scene, controller, x, text, length)))
+        {
+            if (scene.IsElementLocked(update.Element))
+                throw new InvalidOperationException("更新する字幕の要素またはレイヤーがロックされています。");
+            if (update.Element.Name.Value != update.PreviousName)
+                throw new InvalidOperationException("生成中に字幕の名前が変わりました。もう一度再生成してください。");
+            if (length != null && update.Element.Length.Value != update.PreviousLength)
+                throw new InvalidOperationException("生成中に字幕の長さが変わりました。もう一度再生成してください。");
         }
     }
 }
