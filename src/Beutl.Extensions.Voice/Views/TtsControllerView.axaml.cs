@@ -12,8 +12,8 @@ public partial class TtsControllerView : UserControl
         InitializeComponent();
     }
 
-    private void RefreshTemplates(object? sender, EventArgs e)
+    private void RefreshChoices(object? sender, EventArgs e)
     {
-        if (DataContext is TtsControllerViewModel model) model.RefreshLipSyncTemplates();
+        if (DataContext is TtsControllerViewModel model) model.RefreshLipSyncChoices();
     }
 }

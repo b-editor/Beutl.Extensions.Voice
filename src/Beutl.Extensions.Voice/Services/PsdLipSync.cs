@@ -29,6 +29,9 @@ internal static class PsdLipSync
     {
         var element = target.FindHierarchicalParent<Element>();
         string name = string.IsNullOrWhiteSpace(element?.Name.Value) ? "PSD立ち絵" : element.Name.Value;
+        // One element can hold several characters; the object's own name tells them apart.
+        if (!string.IsNullOrWhiteSpace(target.Name.Value) && target.Name.Value != name)
+            name = $"{name} / {target.Name.Value}";
         return element == null ? name
             : $"{name} (レイヤー {element.ZIndex.Value + 1}, {element.Start.Value.ToSeconds():0.###}–{element.Range.End.ToSeconds():0.###} 秒)";
     }
@@ -36,13 +39,18 @@ internal static class PsdLipSync
     public static void ValidateTarget(Scene scene, EngineObject target)
     {
         if (target.FindHierarchicalParent<Scene>() != scene || target.FindHierarchicalParent<Element>() is not { } element
-            || !TryGetProperties(target, out var audio, out var offset))
+            || !TryGetProperties(target, out _, out _))
             throw new InvalidOperationException("連携先のPSD立ち絵が見つかりません。");
         // Joining an existing group changes only the voice, so a locked character can still be reused.
-        bool alreadyLinked = audio.Expression is VoiceLipSyncAudioExpression { GroupId: var group } && group != Guid.Empty
-            && offset.Expression is VoiceLipSyncOffsetExpression offsetExpression && offsetExpression.GroupId == group;
-        if (!alreadyLinked && scene.IsElementLocked(element))
+        if (!HasLink(target) && scene.IsElementLocked(element))
             throw new InvalidOperationException("立ち絵の要素またはレイヤーがロックされています。");
+    }
+
+    public static bool HasLink(EngineObject target)
+    {
+        if (!TryGetProperties(target, out var audio, out var offset)) return false;
+        return audio.Expression is VoiceLipSyncAudioExpression { GroupId: var group } && group != Guid.Empty
+            && offset.Expression is VoiceLipSyncOffsetExpression offsetExpression && offsetExpression.GroupId == group;
     }
 
     public static Guid GroupOf(EngineObject target)

@@ -159,9 +159,18 @@ internal static class PsdLipSyncPresets
         PsdLipSync.Targets(scene).Where(x => SourcePath(x) is { } path
             && FilePathComparison.ResolveCanonicalPath(path) == canonicalPath).ToArray();
 
-    internal static EngineObject SelectTarget(IEnumerable<EngineObject> targets, TimeRange range) => targets
+    internal static IEnumerable<EngineObject> OrderByProximity(IEnumerable<EngineObject> targets, TimeRange range) => targets
         .OrderByDescending(x => x.TimeRange.Value.Intersects(range))
-        .ThenBy(x => Math.Abs((x.TimeRange.Value.Start - range.Start).ToSeconds())).First();
+        .ThenBy(x => Distance(x.TimeRange.Value, range))
+        .ThenBy(x => Math.Abs((x.TimeRange.Value.Start - range.Start).ToSeconds()));
+
+    // The gap between two ranges, or zero when they overlap.
+    private static double Distance(TimeRange first, TimeRange second) => first.Intersects(second) ? 0
+        : first.End <= second.Start ? (second.Start - first.End).ToSeconds()
+        : (first.Start - second.End).ToSeconds();
+
+    internal static EngineObject SelectTarget(IEnumerable<EngineObject> targets, TimeRange range) =>
+        OrderByProximity(targets, range).First();
 
     private static EngineObject CreateCharacter(Scene scene, VoiceLipSyncPreset preset, TimeRange range, int layer,
         bool autoAdjustDuration)
