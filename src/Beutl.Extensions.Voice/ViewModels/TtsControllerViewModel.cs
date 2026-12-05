@@ -229,7 +229,7 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
             _editorConfig = (services.GetService(typeof(GlobalConfiguration)) as GlobalConfiguration)?.EditorConfig;
             _editorTemplates = VoiceTemplates.Loader(services);
             RefreshLipSyncStatus();
-            RefreshLipSyncTemplates();
+            RefreshLipSyncChoices();
         }
     }
 }

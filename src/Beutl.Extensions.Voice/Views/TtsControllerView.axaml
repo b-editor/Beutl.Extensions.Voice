@@ -45,11 +45,11 @@
                 <StackPanel Margin="8" Spacing="8">
                     <TextBlock x:Name="LipSyncStatusText" Text="{Binding LipSyncStatus.Value}" FontSize="12" TextWrapping="Wrap" />
                     <Grid ColumnDefinitions="*,Auto">
-                        <ComboBox x:Name="LipSyncTemplateSelector" HorizontalAlignment="Stretch" DropDownOpened="RefreshTemplates"
-                                  PlaceholderText="立ち絵のテンプレートを選択" AutomationProperties.Name="口パクの立ち絵"
-                                  ToolTip.Tip="PSD立ち絵を保存したテンプレートから選択します。同じPSDファイルの立ち絵がシーンにあれば連携し、なければテンプレートの立ち絵を追加します。"
-                                  ItemsSource="{Binding LipSyncTemplates.Value}"
-                                  SelectedItem="{Binding SelectedLipSyncTemplate.Value, Mode=TwoWay}">
+                        <ComboBox x:Name="LipSyncSelector" HorizontalAlignment="Stretch" DropDownOpened="RefreshChoices"
+                                  PlaceholderText="立ち絵を選択（シーンの立ち絵は近い順）" AutomationProperties.Name="口パクの立ち絵"
+                                  ToolTip.Tip="シーンのPSD立ち絵を音声の区間に近い順で表示します。続いて保存したテンプレートを表示し、同じPSDファイルの立ち絵がシーンになければ追加します。"
+                                  ItemsSource="{Binding LipSyncChoices.Value}"
+                                  SelectedItem="{Binding SelectedLipSyncChoice.Value, Mode=TwoWay}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="viewModels:LipSyncChoice">
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
@@ -57,17 +57,17 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                         <Button Grid.Column="1" Theme="{StaticResource ToolTabBarIconButtonTheme}"
-                                Command="{Binding RefreshLipSyncTemplates}" ToolTip.Tip="立ち絵のテンプレートを再読み込み"
-                                AutomationProperties.Name="立ち絵のテンプレートを再読み込み">
+                                Command="{Binding RefreshLipSyncChoices}" ToolTip.Tip="立ち絵の候補を再読み込み"
+                                AutomationProperties.Name="立ち絵の候補を再読み込み">
                             <icons:FluentIcon Icon="ArrowClockwise" FontSize="16" />
                         </Button>
                     </Grid>
-                    <TextBlock Text="PSD立ち絵の要素かオブジェクトを「テンプレートとして保存」してください。" FontSize="12" TextWrapping="Wrap"
-                               IsVisible="{Binding !HasLipSyncTemplates.Value}" />
+                    <TextBlock Text="シーンにPSD立ち絵がありません。PSD立ち絵を追加するか、「テンプレートとして保存」してください。" FontSize="12" TextWrapping="Wrap"
+                               IsVisible="{Binding !HasLipSyncChoices.Value}" />
                     <Grid ColumnDefinitions="*,*">
                         <Button x:Name="ConnectLipSyncButton" Content="連携" Command="{Binding ConnectLipSync}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                IsEnabled="{Binding HasLipSyncTemplates.Value}" />
+                                IsEnabled="{Binding HasLipSyncChoices.Value}" />
                         <Button Grid.Column="1" Margin="8,0,0,0" Content="解除" Command="{Binding DisconnectLipSync}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsEnabled="{Binding HasLipSync.Value}" />
                     </Grid>

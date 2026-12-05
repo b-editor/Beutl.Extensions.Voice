@@ -1,11 +1,13 @@
 using Beutl.Editor.Services;
+using Beutl.Engine;
 using Beutl.Extensions.Voice.Models;
 using Beutl.Extensions.Voice.Services;
 using Reactive.Bindings;
 
 namespace Beutl.Extensions.Voice.ViewModels;
 
-public sealed record LipSyncChoice(Guid? Id, string Name, VoiceLipSyncPreset? Preset = null);
+// A scene character is chosen by Target; a saved template or preset by Id or Preset.
+public sealed record LipSyncChoice(Guid? Id, string Name, VoiceLipSyncPreset? Preset = null, EngineObject? Target = null);
 
 // The character comes from a saved template, as a caption does; characters on the timeline are not offered.
 // Placement links the scene's character showing the same PSD, or adds the template's.

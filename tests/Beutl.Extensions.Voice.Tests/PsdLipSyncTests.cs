@@ -1,11 +1,13 @@
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.NUnit;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Beutl.Animation;
 using Beutl.Audio;
 using Beutl.Editor.Observers;
@@ -369,7 +371,7 @@ public partial class PsdLipSyncTests
         using var subscription = editor.History.Subscribe(observer);
         using var model = TtsControllerTests.CreateModel(editor, first.Controller, () => [host, guest]);
         Assert.That(model.LipSyncStatus.Value, Is.EqualTo("立ち絵と連携していません。"));
-        model.SelectedLipSyncTemplate.Value = model.LipSyncTemplates.Value.Single(x => x.Id == host.Id);
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Id == host.Id);
         model.ConnectLipSync();
         Assert.That(model.HasLipSync.Value, Is.True, model.Message.Value);
         Assert.That(PsdLipSync.Targets(editor.Scene).ToArray(), Is.EqualTo(new[] { target, other }), "The scene's character is linked, not added again.");
@@ -383,7 +385,7 @@ public partial class PsdLipSyncTests
         int undoCount = editor.History.UndoCount;
         model.ConnectLipSync();
         Assert.That(editor.History.UndoCount, Is.EqualTo(undoCount), "Linking the same character again changes nothing.");
-        model.SelectedLipSyncTemplate.Value = model.LipSyncTemplates.Value.Single(x => x.Id == guest.Id);
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Id == guest.Id);
         model.ConnectLipSync();
         Assert.That(PsdLipSync.GroupOf(target), Is.EqualTo(second.Controller.LipSyncGroupId.Value));
         Assert.That(first.Controller.LipSyncGroupId.Value, Is.EqualTo(PsdLipSync.GroupOf(other)).And.Not.EqualTo(Guid.Empty));
@@ -396,7 +398,7 @@ public partial class PsdLipSyncTests
         Assert.That(secondModel.Message.Value, Does.Contain("ロック"));
         Assert.That(second.Controller.LipSyncGroupId.Value, Is.Not.EqualTo(Guid.Empty));
         element.IsLocked.Value = false;
-        secondModel.SelectedLipSyncTemplate.Value = secondModel.LipSyncTemplates.Value.Single(x => x.Id == guest.Id);
+        secondModel.SelectedLipSyncChoice.Value = secondModel.LipSyncChoices.Value.Single(x => x.Id == guest.Id);
         secondModel.ConnectLipSync(); // Moving the last voice also restores the previous character.
         Assert.That(target.LipSyncAudio.Expression, Is.Null);
         Assert.That(target.LipSyncAudio.Value, Is.Not.Null);
@@ -416,6 +418,50 @@ public partial class PsdLipSyncTests
     }
 
     [AvaloniaTest]
+    public void Controller_lists_scene_characters_nearest_first_and_links_the_selected_object()
+    {
+        using var editor = Editor();
+        var overlapping = Character(editor.Scene);
+        var near = Character(editor.Scene);
+        var far = Character(editor.Scene);
+        var nearElement = near.FindHierarchicalParent<Element>()!;
+        nearElement.Start.Value = At(12);
+        nearElement.Length.Value = At(2);
+        var farElement = far.FindHierarchicalParent<Element>()!;
+        farElement.Start.Value = At(30);
+        farElement.Length.Value = At(2);
+        var speech = Speech(editor.Scene, 8);
+        var template = SavedTemplate(Character(new Scene()), "保存した立ち絵");
+        using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
+        using var subscription = editor.History.Subscribe(observer);
+        using var model = TtsControllerTests.CreateModel(editor, speech.Controller, () => [template]);
+
+        var choices = model.LipSyncChoices.Value;
+        Assert.That(choices.Take(3).Select(x => x.Target), Is.EqualTo(new[] { overlapping, near, far }),
+            "Scene characters come nearest first, so the one over the speech leads.");
+        Assert.That(choices[3].Id, Is.EqualTo(template.Id));
+        Assert.That(choices[3].Name, Does.StartWith("テンプレート: "));
+
+        model.SelectedLipSyncChoice.Value = choices[1];
+        model.RefreshLipSyncChoices();
+        Assert.That(model.SelectedLipSyncChoice.Value?.Target, Is.SameAs(near), "Refreshing keeps the chosen character.");
+        model.ConnectLipSync();
+        Assert.That(model.Message.Value, Is.EqualTo("立ち絵を読み上げ音声に連携しました。"));
+        Assert.That(speech.Controller.LipSyncGroupId.Value,
+            Is.EqualTo(PsdLipSync.GroupOf(near)).And.Not.EqualTo(Guid.Empty));
+        Assert.That(near.LipSyncAudio.Expression, Is.Not.Null);
+        Assert.That(overlapping.LipSyncAudio.Expression, Is.Null);
+        Assert.That(far.LipSyncAudio.Expression, Is.Null);
+        Assert.That(PsdLipSync.Targets(editor.Scene).Count(), Is.EqualTo(3), "Linking a scene character adds none.");
+
+        Assert.That(editor.History.Undo(), Is.True);
+        Assert.That(speech.Controller.LipSyncGroupId.Value, Is.EqualTo(Guid.Empty));
+        Assert.That(near.LipSyncAudio.Expression, Is.Null);
+        Assert.That(editor.History.Redo(), Is.True);
+        Assert.That(speech.Controller.LipSyncGroupId.Value, Is.EqualTo(PsdLipSync.GroupOf(near)));
+    }
+
+    [AvaloniaTest]
     public async Task Regeneration_and_its_undo_replace_the_linked_audio()
     {
         using var server = new HttpVoiceEngineTests.EngineServer();
@@ -431,7 +477,7 @@ public partial class PsdLipSyncTests
         var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
         var template = SavedTemplate(target, "会話の立ち絵");
         using var model = TtsControllerTests.CreateModel(editor, controller, () => [template]);
-        model.SelectedLipSyncTemplate.Value = model.LipSyncTemplates.Value.Single();
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Id == template.Id);
         model.ConnectLipSync();
         var time = new EvaluationContext(controller.TimeRange.Value.Start);
         string before = target.LipSyncAudio.Evaluate(time)!.Uri.LocalPath;
@@ -470,7 +516,7 @@ public partial class PsdLipSyncTests
             Assert.That(connect.IsEffectivelyEnabled, Is.False);
             // A template saved later appears on the next dropdown open; the scene needs no character of its own.
             templates.Add(SavedTemplate(Character(new Scene()), "会話の立ち絵"));
-            var selector = view.FindControl<ComboBox>("LipSyncTemplateSelector")!;
+            var selector = view.FindControl<ComboBox>("LipSyncSelector")!;
             selector.IsDropDownOpen = true;
             await Settle();
             selector.SelectedIndex = 0;
@@ -494,6 +540,65 @@ public partial class PsdLipSyncTests
                 Directory.CreateDirectory(directory);
                 using var frame = window.CaptureRenderedFrame()!;
                 frame.Save(Path.Combine(directory, $"lipsync-controller-{width}.png"), new PngBitmapEncoderOptions());
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTest]
+    public async Task Controller_picker_offers_scene_characters_nearest_first_and_links_one()
+    {
+        using var editor = Editor();
+        var overlapping = Character(editor.Scene);
+        var near = Character(editor.Scene);
+        var far = Character(editor.Scene);
+        var nearElement = near.FindHierarchicalParent<Element>()!;
+        nearElement.Start.Value = At(12);
+        nearElement.Length.Value = At(2);
+        var farElement = far.FindHierarchicalParent<Element>()!;
+        farElement.Start.Value = At(30);
+        farElement.Length.Value = At(2);
+        var speech = Speech(editor.Scene, 8);
+        var template = SavedTemplate(Character(new Scene()), "保存した立ち絵");
+        using var model = TtsControllerTests.CreateModel(editor, speech.Controller, () => [template]);
+        var view = new TtsControllerView { DataContext = model };
+        var scroll = new ScrollViewer { Content = view };
+        var window = new Window { Width = 460, Height = 700, Content = scroll,
+            RequestedThemeVariant = ThemeVariant.Light };
+        try
+        {
+            window.Show();
+            var expander = view.FindControl<Expander>("LipSyncExpander")!;
+            expander.IsExpanded = true;
+            await Settle();
+            var selector = view.FindControl<ComboBox>("LipSyncSelector")!;
+            var choices = selector.ItemsSource!.Cast<LipSyncChoice>().ToArray();
+            Assert.That(choices.Take(3).Select(x => x.Target), Is.EqualTo(new[] { overlapping, near, far }));
+            Assert.That(choices[3].Id, Is.EqualTo(template.Id));
+            selector.IsDropDownOpen = true;
+            await Settle();
+            var popup = selector.GetVisualDescendants().OfType<Popup>().FirstOrDefault(x => x.IsOpen);
+            Assert.That(popup?.Child, Is.Not.Null, "The dropdown shows the scene characters and templates.");
+            if (Environment.GetEnvironmentVariable("VOICE_TEST_CAPTURES") is { } directory)
+            {
+                Directory.CreateDirectory(directory);
+                using var list = TopLevel.GetTopLevel(popup!.Child!)?.CaptureRenderedFrame();
+                list?.Save(Path.Combine(directory, "lipsync-picker.png"), new PngBitmapEncoderOptions());
+            }
+            selector.SelectedIndex = 1;
+            selector.IsDropDownOpen = false;
+            await Settle();
+            view.FindControl<Button>("ConnectLipSyncButton")!.Command!.Execute(null);
+            await Settle();
+            Assert.That(model.HasLipSync.Value, Is.True, model.Message.Value);
+            Assert.That(speech.Controller.LipSyncGroupId.Value, Is.EqualTo(PsdLipSync.GroupOf(near)));
+            if (Environment.GetEnvironmentVariable("VOICE_TEST_CAPTURES") is { } captureDirectory)
+            {
+                Directory.CreateDirectory(captureDirectory);
+                expander.BringIntoView();
+                await Settle();
+                using var frame = window.CaptureRenderedFrame()!;
+                frame.Save(Path.Combine(captureDirectory, "lipsync-nearby-linked.png"), new PngBitmapEncoderOptions());
             }
         }
         finally { window.Close(); }
