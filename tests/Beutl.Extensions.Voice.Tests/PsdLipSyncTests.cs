@@ -424,12 +424,12 @@ public partial class PsdLipSyncTests
         var overlapping = Character(editor.Scene);
         var near = Character(editor.Scene);
         var far = Character(editor.Scene);
+        // The long character starts farther from the speech but ends closer to it than the short one.
         var nearElement = near.FindHierarchicalParent<Element>()!;
-        nearElement.Start.Value = At(12);
-        nearElement.Length.Value = At(2);
+        nearElement.Length.Value = At(7.9);
         var farElement = far.FindHierarchicalParent<Element>()!;
-        farElement.Start.Value = At(30);
-        farElement.Length.Value = At(2);
+        farElement.Start.Value = At(7);
+        farElement.Length.Value = At(0.2);
         var speech = Speech(editor.Scene, 8);
         var template = SavedTemplate(Character(new Scene()), "保存した立ち絵");
         using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
@@ -438,7 +438,7 @@ public partial class PsdLipSyncTests
 
         var choices = model.LipSyncChoices.Value;
         Assert.That(choices.Take(3).Select(x => x.Target), Is.EqualTo(new[] { overlapping, near, far }),
-            "Scene characters come nearest first, so the one over the speech leads.");
+            "Scene characters come nearest first by the gap to the speech interval.");
         Assert.That(choices[3].Id, Is.EqualTo(template.Id));
         Assert.That(choices[3].Name, Does.StartWith("テンプレート: "));
 
@@ -459,6 +459,24 @@ public partial class PsdLipSyncTests
         Assert.That(near.LipSyncAudio.Expression, Is.Null);
         Assert.That(editor.History.Redo(), Is.True);
         Assert.That(speech.Controller.LipSyncGroupId.Value, Is.EqualTo(PsdLipSync.GroupOf(near)));
+    }
+
+    [AvaloniaTest]
+    public void Target_name_distinguishes_characters_inside_one_element()
+    {
+        using var editor = Editor();
+        var first = Character(editor.Scene);
+        var element = first.FindHierarchicalParent<Element>()!;
+        first.Name.Value = "左";
+        var second = new PsdTachieDrawable
+        {
+            Name = { Value = "右" },
+            Source = { Value = first.Source.Value! }
+        };
+        element.AddObject(second);
+        Assert.That(PsdLipSync.TargetName(first), Does.Contain("左"));
+        Assert.That(PsdLipSync.TargetName(second), Does.Contain("右"));
+        Assert.That(PsdLipSync.TargetName(second), Is.Not.EqualTo(PsdLipSync.TargetName(first)));
     }
 
     [AvaloniaTest]

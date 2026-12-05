@@ -29,6 +29,9 @@ internal static class PsdLipSync
     {
         var element = target.FindHierarchicalParent<Element>();
         string name = string.IsNullOrWhiteSpace(element?.Name.Value) ? "PSD立ち絵" : element.Name.Value;
+        // One element can hold several characters; the object's own name tells them apart.
+        if (!string.IsNullOrWhiteSpace(target.Name.Value) && target.Name.Value != name)
+            name = $"{name} / {target.Name.Value}";
         return element == null ? name
             : $"{name} (レイヤー {element.ZIndex.Value + 1}, {element.Start.Value.ToSeconds():0.###}–{element.Range.End.ToSeconds():0.###} 秒)";
     }

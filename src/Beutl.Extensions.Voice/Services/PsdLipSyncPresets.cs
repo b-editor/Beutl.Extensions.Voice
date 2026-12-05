@@ -161,7 +161,13 @@ internal static class PsdLipSyncPresets
 
     internal static IEnumerable<EngineObject> OrderByProximity(IEnumerable<EngineObject> targets, TimeRange range) => targets
         .OrderByDescending(x => x.TimeRange.Value.Intersects(range))
+        .ThenBy(x => Distance(x.TimeRange.Value, range))
         .ThenBy(x => Math.Abs((x.TimeRange.Value.Start - range.Start).ToSeconds()));
+
+    // The gap between two ranges, or zero when they overlap.
+    private static double Distance(TimeRange first, TimeRange second) => first.Intersects(second) ? 0
+        : first.End <= second.Start ? (second.Start - first.End).ToSeconds()
+        : (first.Start - second.End).ToSeconds();
 
     internal static EngineObject SelectTarget(IEnumerable<EngineObject> targets, TimeRange range) =>
         OrderByProximity(targets, range).First();
