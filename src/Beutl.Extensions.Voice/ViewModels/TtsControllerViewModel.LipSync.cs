@@ -22,6 +22,16 @@ public partial class TtsControllerViewModel
     public ReactivePropertySlim<bool> HasLipSyncChoices { get; } = new();
     public ReactivePropertySlim<string> LipSyncStatus { get; } = new("");
 
+    // Keep the names an older extension compiled against; both now include scene characters.
+    [Obsolete("Use LipSyncChoices.")]
+    public ReactivePropertySlim<LipSyncChoice[]> LipSyncTemplates => LipSyncChoices;
+    [Obsolete("Use SelectedLipSyncChoice.")]
+    public ReactivePropertySlim<LipSyncChoice?> SelectedLipSyncTemplate => SelectedLipSyncChoice;
+    [Obsolete("Use HasLipSyncChoices.")]
+    public ReactivePropertySlim<bool> HasLipSyncTemplates => HasLipSyncChoices;
+    [Obsolete("Use RefreshLipSyncChoices.")]
+    public void RefreshLipSyncTemplates() => RefreshLipSyncChoices();
+
     public void RefreshLipSyncChoices()
     {
         if (_disposed) return;
