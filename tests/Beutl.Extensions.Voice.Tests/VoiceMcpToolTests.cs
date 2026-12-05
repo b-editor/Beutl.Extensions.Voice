@@ -210,6 +210,38 @@ public partial class VoiceMcpToolTests
     }
 
     [AvaloniaTest]
+    public async Task Generate_can_create_a_new_character_instead_of_reusing_the_scene_one()
+    {
+        using var server = new EngineServer();
+        var engine = await HttpVoiceEngine.DiscoverAsync(new() { Url = server.Url });
+        VoiceEngineStore.Save(engine);
+        using var editor = Editor();
+        var existing = new PsdTachieDrawable
+        {
+            Source = { Value = new TachieFileSource(new Uri(Path.Combine(AppContext.BaseDirectory, "TestData", "tachie_rle.psd"))) }
+        };
+        var element = new Element { Name = { Value = "Existing" }, Length = { Value = MediaTime.FromSeconds(20) } };
+        element.AddObject(existing);
+        editor.Scene.AddChild(element, ElementOverlapHandling.Auto, true);
+        var preset = new VoicePreset
+        {
+            Name = "Narrator", Settings = Voice(engine), LipSync = PsdLipSyncPresets.Capture(existing)
+        };
+        VoicePresetStore.Save(VoicePresetStore.GlobalPath, preset);
+        Data(await Invoke("voice_generate",
+            new { text = "再利用", presetId = preset.Id, startSeconds = 1, createNewCharacter = false }, editor));
+        Assert.That(PsdLipSync.Targets(editor.Scene).Count(), Is.EqualTo(1));
+        Assert.That(editor.Scene.EnumerateAllChildren<TtsController>().Single().LipSyncGroupId.Value,
+            Is.EqualTo(PsdLipSync.GroupOf(existing)));
+        Data(await Invoke("voice_generate",
+            new { text = "新規", presetId = preset.Id, startSeconds = 4, layer = 2, createNewCharacter = true }, editor));
+        Assert.That(PsdLipSync.Targets(editor.Scene).Count(), Is.EqualTo(2));
+        var voices = editor.Scene.EnumerateAllChildren<TtsController>().OrderBy(x => x.TimeRange.Value.Start).ToArray();
+        Assert.That(voices[1].LipSyncGroupId.Value,
+            Is.Not.EqualTo(PsdLipSync.GroupOf(existing)).And.Not.EqualTo(Guid.Empty));
+    }
+
+    [AvaloniaTest]
     [TestCase("{}")]
     [TestCase("{\"text\":\"hello\"}")]
     [TestCase("{\"text\":\" \",\"voice\":{\"speakerUuid\":\"a\",\"styleId\":0}}")]
@@ -281,11 +313,40 @@ public partial class VoiceMcpToolTests
         Assert.That((await Invoke("voice_generate", request, editor)).IsError, Is.True);
         AssertNoOutput(editor);
         server.FailSynthesis = false;
-        var preset = new VoicePreset { Settings = Voice(engine), LipSync = new("missing.psd", "{}") };
+        var character = new PsdTachieDrawable
+        {
+            Source = { Value = new TachieFileSource(new Uri(Path.Combine(AppContext.BaseDirectory, "TestData", "tachie_rle.psd"))) }
+        };
+        var characterElement = new Element { Name = { Value = "Locked" }, Length = { Value = MediaTime.FromSeconds(20) } };
+        characterElement.AddObject(character);
+        editor.Scene.AddChild(characterElement, ElementOverlapHandling.Auto, true);
+        characterElement.IsLocked.Value = true;
+        editor.History.Commit();
+        var preset = new VoicePreset { Settings = Voice(engine), LipSync = PsdLipSyncPresets.Capture(character) };
         VoicePresetStore.Save(VoicePresetStore.GlobalPath, preset);
+        int undoBefore = editor.History.UndoCount;
         Assert.That((await Invoke("voice_generate", new { text = "hello", presetId = preset.Id }, editor)).IsError, Is.True);
-        AssertNoOutput(editor);
-        Assert.That(editor.History.UndoCount, Is.Zero);
+        Assert.That(editor.Scene.EnumerateAllChildren<TtsController>(), Is.Empty);
+        Assert.That(Directory.GetFiles(_directory, "*.wav", SearchOption.AllDirectories), Is.Empty);
+        Assert.That(editor.History.UndoCount, Is.EqualTo(undoBefore));
+    }
+
+    [AvaloniaTest]
+    public async Task Generate_ignores_a_saved_character_that_cannot_be_restored()
+    {
+        using var server = new EngineServer();
+        var engine = await HttpVoiceEngine.DiscoverAsync(new() { Url = server.Url });
+        VoiceEngineStore.Save(engine);
+        using var editor = Editor();
+        var preset = new VoicePreset
+        {
+            Name = "Restore unavailable", Settings = Voice(engine), LipSync = new("missing.psd", "{}")
+        };
+        VoicePresetStore.Save(VoicePresetStore.GlobalPath, preset);
+        Data(await Invoke("voice_generate", new { text = "hello", presetId = preset.Id }, editor));
+        Assert.That(PsdLipSync.Targets(editor.Scene), Is.Empty);
+        Assert.That(editor.Scene.EnumerateAllChildren<TtsController>().Single().LipSyncGroupId.Value,
+            Is.EqualTo(Guid.Empty));
     }
 
     private sealed class Services : IEditorContextServices

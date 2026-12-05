@@ -44,7 +44,8 @@ internal static class VoiceRegenerationService
 
     public static async Task RegenerateAsync(TtsController controller, VoiceGeneration request, AudioQueryModel? query,
         Func<(Scene Scene, HistoryManager History)> getEditor, CancellationToken cancellationToken = default,
-        bool replacePreset = false, VoicePreset? preset = null, bool autoAdjustDuration = false)
+        bool replacePreset = false, VoicePreset? preset = null, bool autoAdjustDuration = false,
+        Action? updateLipSync = null, Guid? expectedLipSyncGroup = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(request.Text)) throw new InvalidOperationException("テキストを入力してください。");
@@ -92,6 +93,8 @@ internal static class VoiceRegenerationService
                 sound.Source.Value = nextSource;
                 element.Name.Value = VoiceElementFactory.Name(request.Text);
                 element.Length.Value = length;
+                // Switch characters before extending, so the previous link keeps its range and the new one grows.
+                updateLipSync?.Invoke();
                 ExtendCharacter(scene, controller, element.Range, autoAdjustDuration);
                 var contentEnd = captionEnd is { } end && end > element.Range.End ? end : element.Range.End;
                 if (autoAdjustDuration && scene.Start.Value + scene.Duration.Value < contentEnd)
@@ -121,6 +124,8 @@ internal static class VoiceRegenerationService
                 || controller.Generation.Value != previousGeneration || controller.Draft.Value != previousDraft
                 || element.Name.Value != previousName || element.Length.Value != previousLength)
                 throw new InvalidOperationException("生成中に対象の設定が変わりました。もう一度再生成してください。");
+            if (expectedLipSyncGroup is { } group && controller.LipSyncGroupId.Value != group)
+                throw new InvalidOperationException("生成中に立ち絵の連携が変わりました。もう一度再生成してください。");
             if (scene.IsElementLocked(element))
                 throw new InvalidOperationException("読み上げ要素またはレイヤーがロックされています。");
             return current.History;

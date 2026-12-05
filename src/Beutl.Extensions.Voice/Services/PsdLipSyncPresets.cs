@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Beutl.Editor.Services;
 using Beutl.Engine;
@@ -64,13 +65,29 @@ internal static class PsdLipSyncPresets
         return new(path, CoreSerializer.SerializeToJsonString(copy));
     }
 
+    // Saved characters need PsdTachie to deserialize; without it, generation stays audio-only.
+    public static bool CanRestore(VoiceLipSyncPreset preset)
+    {
+        try
+        {
+            if (JsonNode.Parse(preset.ObjectJson) is not JsonObject json) return false;
+            return CoreSerializer.DeserializeFromJsonObject(json, typeof(EngineObject)) is EngineObject saved
+                && PsdLipSync.TryGetProperties(saved, out _, out _);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     // Call inside the same history transaction as audio placement, after adding all speech elements.
+    // createNewCharacter adds the template's character even when the scene already shows the same PSD.
     public static void Connect(Scene scene, IEnumerable<(TtsController Controller, VoiceLipSyncPreset Preset)> bindings,
-        bool autoAdjustDuration = true)
+        bool autoAdjustDuration = true, bool createNewCharacter = false)
     {
         foreach (var group in bindings.GroupBy(x => FilePathComparison.ResolveCanonicalPath(x.Preset.PsdPath), StringComparer.Ordinal))
         {
-            var targets = FindTargets(scene, group.Key);
+            EngineObject[] targets = createNewCharacter ? [] : FindTargets(scene, group.Key);
             bool created = targets.Length == 0;
             if (created)
             {

@@ -81,6 +81,8 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
         try
         {
             var lipSync = LipSync.CapturePreset();
+            bool skippedCharacter = lipSync != null && !PsdLipSyncPresets.CanRestore(lipSync);
+            bool createNewCharacter = lipSync != null && !skippedCharacter && LipSync.CreateNewCharacter;
             var subtitleTemplate = VoiceSubtitles.Load(Subtitles.CaptureTemplate());
             Message.Value = "";
             string directory = VoiceSynthesisService.GetOutputDirectory(_scene);
@@ -97,8 +99,12 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
             };
             var element = VoiceElementFactory.Create(_scene, _decoders, path, generation, start, 1, output.Resampling);
             _historyManager.ExecuteInTransaction(() => VoicePlacement.Place(_scene, element, lipSync, subtitleTemplate,
-                VoicePlacement.AutoAdjustsDuration(_editorConfig)));
+                VoicePlacement.AutoAdjustsDuration(_editorConfig), createNewCharacter: createNewCharacter));
             committed = true;
+            // Creating happens once. The next Add returns to selecting an existing character by proximity,
+            // so it may not pick the one just created.
+            if (createNewCharacter) LipSync.CreateNewCharacter = false;
+            if (skippedCharacter) Message.Value = "立ち絵を使用できないため、音声のみ生成しました。";
             PublishQuery(request.Text, request.Settings, output.Query);
         }
         catch (Exception ex)
@@ -157,6 +163,7 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
         json["AppliedPreset"] = JsonSerializer.SerializeToNode(_appliedPreset);
         json["LipSyncTemplateId"] = LipSync.SelectedId?.ToString();
         json["LipSyncPreset"] = JsonSerializer.SerializeToNode(LipSync.Preset);
+        json["LipSyncCreateNew"] = LipSync.CreateNewCharacter;
         json["SubtitleTemplateId"] = Subtitles.SelectedId?.ToString();
         json["SubtitleTemplate"] = JsonSerializer.SerializeToNode(Subtitles.Template);
     }
@@ -175,6 +182,7 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
         // A character chosen from the timeline by an older version is not offered as a template.
         LipSync.SelectedId = Guid.TryParse((string?)json["LipSyncTemplateId"], out var lipSyncId) ? lipSyncId : null;
         if (json["LipSyncPreset"]?.Deserialize<VoiceLipSyncPreset>() is { } lipSyncPreset) LipSync.Preset = lipSyncPreset;
+        LipSync.CreateNewCharacter = (bool?)json["LipSyncCreateNew"] ?? false;
         Text.Value = (string?)json[nameof(Text)] ?? "";
         if (Guid.TryParse((string?)json["SelectedPresetId"], out var id))
             SelectedPreset.Value = Presets.Value.FirstOrDefault(x => x.Id == id);

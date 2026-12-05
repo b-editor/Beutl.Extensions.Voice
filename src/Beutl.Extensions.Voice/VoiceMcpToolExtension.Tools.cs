@@ -52,11 +52,12 @@ public sealed partial class VoiceMcpToolExtension
         {
             ReadOnlyHint = true, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = false
         },
-        new("voice_generate", "Synthesizes speech and adds a new element to the scene selected at call start. Save the project or scene first. Supply exactly one of presetId or voice. Presets apply lip sync and subtitles. Optional analysis is an edited result from voice_analyze. Avoids locked/occupied layers and supports Undo/Redo. Returns actual placement and IDs.", Input("""
+        new("voice_generate", "Synthesizes speech and adds a new element to the scene selected at call start. Save the project or scene first. Supply exactly one of presetId or voice. Presets apply lip sync and subtitles. Optional analysis is an edited result from voice_analyze. Adds the preset's character when createNewCharacter is true and the scene shows the same PSD; otherwise the nearest existing one is used. Avoids locked/occupied layers and supports Undo/Redo. Returns actual placement and IDs.", Input("""
             {"text":{"type":"string","minLength":1},
              "presetId":{"type":"string","format":"uuid"},
              "startSeconds":{"type":"number","minimum":0,"description":"Defaults to the playhead at call start."},
-             "layer":{"type":"integer","minimum":0,"default":1,"description":"Preferred layer; actual placement is returned."}}
+             "layer":{"type":"integer","minimum":0,"default":1,"description":"Preferred layer; actual placement is returned."},
+             "createNewCharacter":{"type":"boolean","default":false,"description":"Add the preset's PSD character even when the scene already shows the same PSD. false reuses the nearest existing character or adds one when none exists."}}
             """, ["text"], voice: true, analysis: true))
         {
             ReadOnlyHint = false, DestructiveHint = false, IdempotentHint = false, OpenWorldHint = true

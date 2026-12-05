@@ -3,6 +3,7 @@ using Beutl.Editor.Services;
 using Beutl.Extensions.Voice.Services;
 using Beutl.ProjectSystem;
 using Reactive.Bindings;
+using Reactive.Bindings.Extensions;
 
 namespace Beutl.Extensions.Voice.ViewModels;
 
@@ -21,6 +22,27 @@ public partial class TtsControllerViewModel
     public ReactivePropertySlim<bool> HasLipSync { get; } = new();
     public ReactivePropertySlim<bool> HasLipSyncChoices { get; } = new();
     public ReactivePropertySlim<string> LipSyncStatus { get; } = new("");
+    public LipSyncCharacterMode[] CharacterModes => LipSyncCharacterModes.All;
+    public ReactivePropertySlim<LipSyncCharacterMode?> SelectedLipSyncCharacterMode { get; } = new();
+    public ReactivePropertySlim<bool> CanChooseLipSyncCharacterMode { get; } = new();
+
+    // A scene character is always reused; a template or preset can add a new character instead.
+    public bool CreateNewLipSyncCharacter
+    {
+        get => SelectedLipSyncCharacterMode.Value?.CreateNew == true;
+        set => SelectedLipSyncCharacterMode.Value = value ? LipSyncCharacterModes.New : LipSyncCharacterModes.Existing;
+    }
+
+    private void InitializeLipSync()
+    {
+        SelectedLipSyncCharacterMode.Value = LipSyncCharacterModes.Existing;
+        SelectedLipSyncChoice.Subscribe(choice =>
+        {
+            bool template = choice?.Id != null || choice?.Preset != null;
+            CanChooseLipSyncCharacterMode.Value = template;
+            if (!template) CreateNewLipSyncCharacter = false;
+        }).AddTo(_subscriptions);
+    }
 
     // Keep the names an older extension compiled against; both now include scene characters.
     [Obsolete("Use LipSyncChoices.")]
@@ -43,14 +65,21 @@ public partial class TtsControllerViewModel
             .Where(x => x.FindHierarchicalParent<Element>() is not { } element
                 || !scene.IsElementLocked(element) || PsdLipSync.HasLink(x))
             .Select(x => new LipSyncChoice(null, $"シーン: {PsdLipSync.TargetName(x)}", Target: x)).ToArray();
+        // The applied preset's saved character comes before templates, as it belongs to this voice.
+        // Without PsdTachie it cannot be restored, so it is left out and the speech stays unlinked.
+        LipSyncChoice[] preset = _controller.AppliedPreset.Value?.LipSync is { } lipSync
+            && PsdLipSyncPresets.CanRestore(lipSync)
+            ? [new LipSyncChoice(null, $"プリセット: {Path.GetFileNameWithoutExtension(lipSync.PsdPath)}", lipSync)]
+            : [];
         var templates = PsdLipSyncPresets.CharacterTemplates(LoadTemplates())
             .Select(x => new LipSyncChoice(x.Id, $"テンプレート: {x.Name.Value}")).ToArray();
-        LipSyncChoices.Value = [.. characters, .. templates];
+        LipSyncChoices.Value = [.. characters, .. preset, .. templates];
         HasLipSyncChoices.Value = LipSyncChoices.Value.Length > 0;
         SelectedLipSyncChoice.Value = selected switch
         {
             { Target: { } target } => LipSyncChoices.Value.FirstOrDefault(x => x.Target?.Id == target.Id),
             { Id: { } id } => LipSyncChoices.Value.FirstOrDefault(x => x.Id == id),
+            { Preset: { } saved } => LipSyncChoices.Value.FirstOrDefault(x => x.Preset == saved),
             _ => null
         };
     }
@@ -71,22 +100,27 @@ public partial class TtsControllerViewModel
     public void ConnectLipSync()
     {
         if (IsGenerating.Value || _disposed) return;
+        bool createdNew = false;
         try
         {
             var (_, scene) = GetEditableTarget();
             if (SelectedLipSyncChoice.Value is { Target: { } target })
                 // Keep a manually placed character's timing; only characters added from a template are extended.
                 _history!.ExecuteInTransaction(() => PsdLipSync.Connect(_controller, target));
-            else if (SelectedLipSyncChoice.Value?.Id is { } id)
+            else if (SelectedLipSyncChoice.Value is { } choice && (choice.Id != null || choice.Preset != null))
             {
-                var preset = PsdLipSyncPresets.Capture(LoadTemplates(), id);
+                var preset = choice.Preset ?? PsdLipSyncPresets.Capture(LoadTemplates(), choice.Id!.Value);
+                bool createNew = CreateNewLipSyncCharacter;
                 _history!.ExecuteInTransaction(() => PsdLipSyncPresets.Connect(scene, [(_controller, preset)],
-                    VoicePlacement.AutoAdjustsDuration(_editorConfig)));
+                    VoicePlacement.AutoAdjustsDuration(_editorConfig), createNewCharacter: createNew));
+                // Creating happens once; the next link reuses the character it made.
+                if (createNew) CreateNewLipSyncCharacter = false;
+                createdNew = createNew;
             }
             else
                 throw new InvalidOperationException("連携する立ち絵を選択してください。");
             RefreshLipSyncStatus();
-            Message.Value = "立ち絵を読み上げ音声に連携しました。";
+            Message.Value = createdNew ? "新しい立ち絵を生成して連携しました。" : "立ち絵を読み上げ音声に連携しました。";
         }
         catch (Exception ex) { Message.Value = ex.Message; }
     }
@@ -98,6 +132,8 @@ public partial class TtsControllerViewModel
         {
             var (_, scene) = GetEditableTarget();
             _history!.ExecuteInTransaction(() => PsdLipSync.Disconnect(_controller, scene));
+            // Regeneration must not treat the disconnected choice as a new link request.
+            SelectedLipSyncChoice.Value = null;
             RefreshLipSyncStatus();
             Message.Value = "口パクの連携を解除しました。";
         }

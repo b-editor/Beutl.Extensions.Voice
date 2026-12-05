@@ -47,7 +47,7 @@
                     <Grid ColumnDefinitions="*,Auto">
                         <ComboBox x:Name="LipSyncSelector" HorizontalAlignment="Stretch" DropDownOpened="RefreshChoices"
                                   PlaceholderText="立ち絵を選択（シーンの立ち絵は近い順）" AutomationProperties.Name="口パクの立ち絵"
-                                  ToolTip.Tip="シーンのPSD立ち絵を音声の区間に近い順で表示します。続いて保存したテンプレートを表示し、同じPSDファイルの立ち絵がシーンになければ追加します。"
+                                  ToolTip.Tip="シーンのPSD立ち絵を音声の区間に近い順で表示します。続いて適用中のプリセットに保存した立ち絵と、保存したテンプレートを表示します。プリセットやテンプレートでは、同じPSDファイルの立ち絵を使うか、新しい立ち絵を生成するかを選べます。"
                                   ItemsSource="{Binding LipSyncChoices.Value}"
                                   SelectedItem="{Binding SelectedLipSyncChoice.Value, Mode=TwoWay}">
                             <ComboBox.ItemTemplate>
@@ -62,6 +62,17 @@
                             <icons:FluentIcon Icon="ArrowClockwise" FontSize="16" />
                         </Button>
                     </Grid>
+                    <ComboBox x:Name="LipSyncCharacterModeSelector" HorizontalAlignment="Stretch"
+                              IsVisible="{Binding CanChooseLipSyncCharacterMode.Value}"
+                              AutomationProperties.Name="立ち絵の生成方法"
+                              ToolTip.Tip="「既存の立ち絵を使う」は、同じPSDファイルの立ち絵がシーンにあればそれに連携し、なければ生成します。「新しい立ち絵を生成する」は、選んだテンプレートから常に新しい立ち絵を追加します。「連携」または「再生成」で反映します。"
+                              ItemsSource="{Binding CharacterModes}" SelectedItem="{Binding SelectedLipSyncCharacterMode.Value, Mode=TwoWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="viewModels:LipSyncCharacterMode">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <TextBlock Text="連携できるPSD立ち絵がありません。PSD立ち絵を追加するか、ロックを解除するか、「テンプレートとして保存」してください。" FontSize="12" TextWrapping="Wrap"
                                IsVisible="{Binding !HasLipSyncChoices.Value}" />
                     <Grid ColumnDefinitions="*,*">

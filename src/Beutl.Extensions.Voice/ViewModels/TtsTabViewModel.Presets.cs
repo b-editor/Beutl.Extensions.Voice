@@ -31,6 +31,7 @@ public partial class TtsTabViewModel
         SelectedStyle.Subscribe(_ => RefreshPresetDetails()).AddTo(_subscriptions);
         SelectedEngine.Subscribe(_ => RefreshPresetDetails()).AddTo(_subscriptions);
         LipSync.Selected.Subscribe(_ => RefreshPresetDetails()).AddTo(_subscriptions);
+        LipSync.SelectedCharacterMode.Subscribe(_ => RefreshPresetDetails()).AddTo(_subscriptions);
         Subtitles.Selected.Subscribe(_ => RefreshPresetDetails()).AddTo(_subscriptions);
         SubscribeTuning(RefreshPresetDetails);
     }
@@ -153,8 +154,9 @@ public partial class TtsTabViewModel
             (preset.Subtitle is { } subtitle ? $"\n字幕: {subtitle.Name}" : "") + "\n\n" +
             (CaptureSettings() is { } current ? preset.Settings.DescribeDifferences(current) : "現在の話者が未選択です。") +
             // A template is an explicit choice; a saved preset can also create or reuse a character.
-            (LipSync.SelectedId != null || LipSync.Preset != preset.LipSync
+            (LipSync.SelectedId != null || LipSync.Preset != preset.LipSync || LipSync.CreateNewCharacter
                 ? $"\n口パクの変更: {(preset.LipSync is { } saved ? Path.GetFileNameWithoutExtension(saved.PsdPath) : "連携しない")} → {LipSync.Selected.Value?.Name ?? "連携しない"}"
+                  + (LipSync.CreateNewCharacter ? "（新しい立ち絵を生成）" : "")
                 : "") +
             (Subtitles.SelectedId != null || Subtitles.Template != preset.Subtitle
                 ? $"\n字幕の変更: {preset.Subtitle?.Name ?? "字幕なし"} → {Subtitles.Selected.Value?.Name ?? "字幕なし"}" : "");
