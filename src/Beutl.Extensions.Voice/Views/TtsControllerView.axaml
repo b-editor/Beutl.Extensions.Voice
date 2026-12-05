@@ -84,7 +84,7 @@
             <Button x:Name="RegenerateButton" Margin="8,0" Content="再生成" Classes="accent"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     Command="{Binding Regenerate}" IsEnabled="{Binding HasSettings.Value}"
-                    ToolTip.Tip="この要素の音声を再生成します。配置・長さ・トリムは保持します。" />
+                    ToolTip.Tip="この要素の音声を再生成します。要素名と長さは本文と音声に合わせ、配置・トリムは保持します。" />
         </StackPanel>
         <ProgressBar Height="2" IsIndeterminate="True" IsVisible="{Binding IsGenerating.Value}" />
         <TextBlock Margin="8,0" Text="{Binding Message.Value}" TextWrapping="Wrap" FontSize="12"

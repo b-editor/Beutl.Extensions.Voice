@@ -25,7 +25,7 @@ internal static class VoiceElementFactory
         {
             Start = { Value = start }, ZIndex = { Value = layer },
             Uri = RandomFileNameGenerator.GenerateUri(scene.Uri!, "belm"),
-            Name = { Value = string.IsNullOrWhiteSpace(text) ? Path.GetFileNameWithoutExtension(path) : text.ReplaceLineEndings(" ") },
+            Name = { Value = Name(text, path) },
             AccentColor = { Value = ElementAccentColorGenerator.GenerateColor(typeof(TtsController).FullName!) }
         };
         var sound = new SourceSound { Source = { Value = SoundSource.Open(path) } };
@@ -38,6 +38,11 @@ internal static class VoiceElementFactory
         if (resampling is { } method) AddResampling(sound, method);
         return element;
     }
+
+    internal static string Name(string text, string path) =>
+        string.IsNullOrWhiteSpace(text) ? Path.GetFileNameWithoutExtension(path) : Name(text);
+
+    internal static string Name(string text) => text.ReplaceLineEndings(" ");
 
     // First in the chain, so the effects added to the speech later run at the scene's rate.
     internal static void AddResampling(SourceSound sound, ResamplingMethod method) =>
