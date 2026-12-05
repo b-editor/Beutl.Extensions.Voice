@@ -10,6 +10,13 @@
     <UserControl.Resources>
         <Thickness x:Key="ToolTabBarPadding">8,2,4,2</Thickness>
     </UserControl.Resources>
+    <UserControl.Styles>
+        <!-- 横スクロールバーがアクセントバーのラベルに重ならないよう、専用の行に置く -->
+        <Style Selector="ScrollViewer.accentScroll /template/ ScrollContentPresenter#PART_ContentPresenter">
+            <Setter Property="Grid.RowSpan" Value="1" />
+            <Setter Property="Grid.ColumnSpan" Value="1" />
+        </Style>
+    </UserControl.Styles>
     <StackPanel>
         <ContentControl x:Name="LocalEngineSetupHost" IsVisible="False" Margin="8" />
         <StackPanel Margin="8,4,8,0" Spacing="4">
@@ -183,7 +190,8 @@
                         </MultiBinding>
                     </TextBlock.IsVisible>
                 </TextBlock>
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                <ScrollViewer Classes="accentScroll"
+                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                               IsVisible="{Binding HasAudioQuery.Value}">
                     <!-- Without its pitches the panel is as tall as its accent bars. -->
                     <views:AccentPhrasePanel x:Name="AccentPanel"

@@ -8,6 +8,7 @@ using Avalonia.Headless.NUnit;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Layout;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -536,6 +537,12 @@ public class VoiceDictionaryTests
             scroll.Offset = new Vector(128, 0);
             await Settle();
             Assert.That(scroll.Offset.X, Is.GreaterThan(0));
+            var scrollBar = scroll.GetVisualDescendants().OfType<ScrollBar>()
+                .Single(x => x.Orientation == Orientation.Horizontal);
+            Assert.That(scrollBar.IsEffectivelyVisible, Is.True);
+            Assert.That(first.TranslatePoint(new Point(0, first.Bounds.Height), window)!.Value.Y,
+                Is.LessThanOrEqualTo(scrollBar.TranslatePoint(default, window)!.Value.Y),
+                "The horizontal scrollbar must not cover the accent labels.");
             Capture(window, "dictionary-long-accent");
             reading.Text = "";
             await Settle();
