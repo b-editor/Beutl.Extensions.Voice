@@ -733,6 +733,59 @@ public partial class PsdLipSyncTests
     }
 
     [AvaloniaTest]
+    public async Task Regeneration_keeps_audio_when_the_selected_template_disappears()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        var character = Character(editor.Scene);
+        using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
+        using var subscription = editor.History.Subscribe(observer);
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True, tab.ConnectionMessage.Value);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.Text.Value = "読み上げ";
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        var templates = new List<ObjectTemplateItem> { SavedTemplate(character, "消える立ち絵") };
+        using var model = TtsControllerTests.CreateModel(editor, controller, () => templates);
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Id == templates[0].Id);
+        templates.Clear();
+        await model.Regenerate();
+        Assert.That(model.Message.Value, Does.Contain("音声のみ"), model.Message.Value);
+        Assert.That(model.SelectedLipSyncChoice.Value, Is.Null);
+        Assert.That(controller.LipSyncGroupId.Value, Is.EqualTo(Guid.Empty));
+    }
+
+    [AvaloniaTest]
+    public async Task Regeneration_stops_when_the_link_changes_without_a_character_choice()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        var concurrent = Character(editor.Scene);
+        using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
+        using var subscription = editor.History.Subscribe(observer);
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True, tab.ConnectionMessage.Value);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.Text.Value = "読み上げ";
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        using var model = TtsControllerTests.CreateModel(editor, controller);
+        Assert.That(model.SelectedLipSyncChoice.Value, Is.Null);
+        server.PauseAt = "/tts/synthesis";
+        var regenerating = model.Regenerate();
+        await server.Paused.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        PsdLipSync.Connect(controller, concurrent);
+        Guid concurrentGroup = controller.LipSyncGroupId.Value;
+        server.Resume.TrySetResult();
+        await regenerating;
+        Assert.That(model.Message.Value, Does.Contain("立ち絵の連携が変わりました"), model.Message.Value);
+        Assert.That(controller.LipSyncGroupId.Value, Is.EqualTo(concurrentGroup));
+        Assert.That(concurrent.LipSyncAudio.Expression, Is.Not.Null);
+        Assert.That(PsdLipSync.Targets(editor.Scene).Count(), Is.EqualTo(1));
+    }
+
+    [AvaloniaTest]
     public async Task Regeneration_skips_a_saved_character_that_cannot_be_restored()
     {
         using var server = new HttpVoiceEngineTests.EngineServer();

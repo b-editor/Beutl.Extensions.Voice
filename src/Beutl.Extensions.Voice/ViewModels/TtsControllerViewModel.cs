@@ -191,11 +191,23 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
             // A chosen character is applied together with the new audio, in the same undo transaction.
             var character = SelectedLipSyncChoice.Value;
             var lipSyncPreset = character?.Preset;
+            bool characterUnavailable = false;
             if (lipSyncPreset == null && character?.Id is { } id)
-                lipSyncPreset = PsdLipSyncPresets.Capture(LoadTemplates(), id);
+            {
+                try { lipSyncPreset = PsdLipSyncPresets.Capture(LoadTemplates(), id); }
+                catch (InvalidOperationException)
+                {
+                    // The template can disappear while the picker still holds it; keep regeneration audio-only.
+                    characterUnavailable = true;
+                    SelectedLipSyncChoice.Value = null;
+                }
+            }
             // A saved character that cannot be restored (for example, PsdTachie is not installed) must not block audio.
             if (lipSyncPreset != null && character?.Target == null && !PsdLipSyncPresets.CanRestore(lipSyncPreset))
+            {
                 lipSyncPreset = null;
+                characterUnavailable = true;
+            }
             var lipSyncTarget = character?.Target;
             bool createNew = CreateNewLipSyncCharacter && lipSyncPreset != null;
             Guid lipSyncGroup = _controller.LipSyncGroupId.Value;
@@ -215,10 +227,12 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
                 }, cancellation.Token,
                 autoAdjustDuration: VoicePlacement.AutoAdjustsDuration(_editorConfig),
                 updateLipSync: updateLipSync,
-                expectedLipSyncGroup: updateLipSync != null ? lipSyncGroup : null);
+                expectedLipSyncGroup: lipSyncGroup);
             // Creating happens once; the next regeneration reuses the character it made.
             if (createNew) CreateNewLipSyncCharacter = false;
-            Message.Value = "音声を再生成しました。";
+            Message.Value = characterUnavailable
+                ? "選択した立ち絵を使用できないため、音声のみ再生成しました。"
+                : "音声を再生成しました。";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex)
