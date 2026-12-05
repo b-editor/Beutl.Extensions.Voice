@@ -61,7 +61,7 @@ public sealed partial class VoiceMcpToolExtension
         {
             ReadOnlyHint = false, DestructiveHint = false, IdempotentHint = false, OpenWorldHint = true
         },
-        new("voice_regenerate", "Regenerates an existing speech element by elementId, preserving placement, length, trim and effects. Omit text and voice selection to use its pending settings. Optional presetId or voice replaces the voice; optional analysis supplies edited accents. Updates linked subtitles atomically with Undo/Redo.", Input("""
+        new("voice_regenerate", "Regenerates an existing speech element by elementId, updating the speech element's name and length plus the text, names and lengths of linked subtitles. Preserves placement, trim and effects. Omit text and voice selection to use its pending settings. Optional presetId or voice replaces the voice; optional analysis supplies edited accents. Updates the speech and subtitles atomically with Undo/Redo.", Input("""
             {"elementId":{"type":"string","format":"uuid"},
              "text":{"type":"string","minLength":1},
              "presetId":{"type":"string","format":"uuid"}}

@@ -327,7 +327,7 @@ public class SubtitleTests
     }
 
     [AvaloniaTest]
-    public async Task Regeneration_updates_only_caption_text_with_audio_and_preserves_it_on_failure()
+    public async Task Regeneration_updates_audio_and_caption_names_and_lengths_with_audio_and_preserves_them_on_failure()
     {
         using var server = new HttpVoiceEngineTests.EngineServer();
         using var editor = Editor();
@@ -339,11 +339,16 @@ public class SubtitleTests
         tab.Subtitles.SelectedId = Guid.Empty;
         await tab.Generate();
         var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
-        var sound = controller.FindHierarchicalParent<Element>()!.Objects.OfType<SourceSound>().Single();
+        var speech = controller.FindHierarchicalParent<Element>()!;
+        var sound = speech.Objects.OfType<SourceSound>().Single();
         var caption = Caption(editor.Scene);
         var body = Body(caption);
         body.Size.Value = 57;
         caption.Start.Value = At(5);
+        speech.Name.Value = "古い音声";
+        speech.Length.Value = At(0.05);
+        caption.Name.Value = "古い字幕";
+        caption.Length.Value = At(0.05);
         var previous = sound.Source.Value;
         using var model = TtsControllerTests.CreateModel(editor, controller);
         using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
@@ -354,9 +359,17 @@ public class SubtitleTests
         Assert.That(body.Text.Value, Is.EqualTo("更新したセリフ。"), model.Message.Value);
         Assert.That(body.Size.Value, Is.EqualTo(57));
         Assert.That(caption.Start.Value, Is.EqualTo(At(5)));
+        Assert.That(speech.Name.Value, Is.EqualTo("更新したセリフ。"));
+        Assert.That(speech.Length.Value, Is.EqualTo(At(0.2)));
+        Assert.That(caption.Name.Value, Is.EqualTo("字幕: 更新したセリフ。"));
+        Assert.That(caption.Length.Value, Is.EqualTo(At(0.2)));
         Assert.That(sound.Source.Value, Is.Not.SameAs(previous));
         Assert.That(editor.History.Undo(), Is.True);
         Assert.That(body.Text.Value, Is.EqualTo("最初のセリフ。"));
+        Assert.That(speech.Name.Value, Is.EqualTo("古い音声"));
+        Assert.That(speech.Length.Value, Is.EqualTo(At(0.05)));
+        Assert.That(caption.Name.Value, Is.EqualTo("古い字幕"));
+        Assert.That(caption.Length.Value, Is.EqualTo(At(0.05)));
         Assert.That(sound.Source.Value!.Uri, Is.EqualTo(previous!.Uri));
         Assert.That(editor.History.Redo(), Is.True);
         previous = sound.Source.Value;
@@ -394,6 +407,7 @@ public class SubtitleTests
     [TestCase("stale-copy")]
     [TestCase("enable")]
     [TestCase("remove")]
+    [TestCase("remove-link")]
     [TestCase("unlink")]
     [TestCase("unrelated")]
     [TestCase("tuning")]
@@ -413,6 +427,7 @@ public class SubtitleTests
         var sound = speech.Objects.OfType<SourceSound>().Single();
         var caption = Caption(editor.Scene);
         var link = caption.Objects.OfType<SubtitleController>().Single();
+        var body = Body(caption);
         var previous = sound.Source.Value;
         ObjectRegenerator.Regenerate(caption, out Element copy);
         Assert.That(copy.Objects.OfType<SubtitleController>().Single().SourceId.Value, Is.EqualTo(controller.Id.Value));
@@ -421,6 +436,7 @@ public class SubtitleTests
         model.SpeedScale.Value = 1.2;
         if (change == "stale-copy") Body(caption).Text.Value = controller.Text.Value;
         if (change == "enable") link.IsEnabled.Value = false;
+        if (change == "remove-link") caption.Length.Value = At(0.1);
         server.PauseAt = "/tts/synthesis";
         var regenerate = model.Regenerate();
         await server.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -436,6 +452,9 @@ public class SubtitleTests
                 break;
             case "remove":
                 editor.Scene.RemoveChild(caption);
+                break;
+            case "remove-link":
+                caption.Objects.Remove(link);
                 break;
             case "unlink":
                 link.IsEnabled.Value = false;
@@ -463,7 +482,80 @@ public class SubtitleTests
                      .Where(x => x.IsEnabled.Value && x.SourceId.Value == controller.Id.Value))
             Assert.That(Body(target.FindHierarchicalParent<Element>()!).Text.Value, Is.EqualTo(controller.Text.Value));
         if (change == "unlink") Assert.That(Body(caption).Text.Value, Is.EqualTo(tab.Text.Value));
+        if (change == "remove-link")
+        {
+            Assert.That(body.Text.Value, Is.EqualTo(tab.Text.Value));
+            Assert.That(caption.Name.Value, Is.EqualTo(VoiceSubtitles.CaptionName(tab.Text.Value)));
+            Assert.That(caption.Length.Value, Is.EqualTo(At(0.1)));
+        }
         if (change == "unrelated") Assert.That(Body(copy).Text.Value, Is.EqualTo(tab.Text.Value));
+    }
+
+    [AvaloniaTest]
+    public async Task Regeneration_updates_the_targets_of_every_enabled_link_in_a_caption()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.SelectedStyle.Value = tab.SelectedVoice.Value.Styles.First();
+        tab.Text.Value = "最初のセリフ。";
+        tab.Subtitles.SelectedId = Guid.Empty;
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        var caption = Caption(editor.Scene);
+        var first = Body(caption);
+        var second = new TextBlock { Text = { Value = "二番目の字幕" } };
+        caption.AddObject(second);
+        caption.AddObject(new SubtitleController
+        {
+            SourceId = { Value = controller.Id.Value },
+            TextBindings = { Value = [new SubtitleTextBinding(second.Id.Value, "二番目: {text}")] }
+        });
+        using var model = TtsControllerTests.CreateModel(editor, controller);
+        controller.Text.Value = "更新したセリフ。";
+        await model.Regenerate();
+        Assert.That(first.Text.Value, Is.EqualTo("更新したセリフ。"), model.Message.Value);
+        Assert.That(second.Text.Value, Is.EqualTo("二番目: 更新したセリフ。"), model.Message.Value);
+        Assert.That(caption.Name.Value, Is.EqualTo(VoiceSubtitles.CaptionName("更新したセリフ。")));
+    }
+
+    [AvaloniaTest]
+    public async Task Regeneration_updates_a_caption_when_its_first_link_is_disabled_during_synthesis()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.SelectedStyle.Value = tab.SelectedVoice.Value.Styles.First();
+        tab.Text.Value = "最初のセリフ。";
+        tab.Subtitles.SelectedId = Guid.Empty;
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        var caption = Caption(editor.Scene);
+        var firstLink = caption.Objects.OfType<SubtitleController>().Single();
+        var first = Body(caption);
+        var second = new TextBlock { Text = { Value = "二番目の字幕" } };
+        caption.AddObject(second);
+        caption.AddObject(new SubtitleController
+        {
+            SourceId = { Value = controller.Id.Value },
+            TextBindings = { Value = [new SubtitleTextBinding(second.Id.Value, "{text}")] }
+        });
+        using var model = TtsControllerTests.CreateModel(editor, controller);
+        controller.Text.Value = "更新したセリフ。";
+        server.PauseAt = "/tts/synthesis";
+        var regenerate = model.Regenerate();
+        await server.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        firstLink.IsEnabled.Value = false;
+        server.Resume.TrySetResult();
+        await regenerate;
+        server.PauseAt = null;
+        Assert.That(first.Text.Value, Is.EqualTo("最初のセリフ。"));
+        Assert.That(second.Text.Value, Is.EqualTo("更新したセリフ。"));
+        Assert.That(caption.Name.Value, Is.EqualTo(VoiceSubtitles.CaptionName("更新したセリフ。")));
     }
 
     [AvaloniaTest]
@@ -486,10 +578,10 @@ public class SubtitleTests
         var duplicate = copies[0].Objects.OfType<TtsController>().Single();
         var link = copies[1].Objects.OfType<SubtitleController>().Single();
         Assert.That(link.SourceId.Value, Is.EqualTo(duplicate.Id.Value));
-        VoiceSubtitles.Update(duplicate, VoiceSubtitles.PrepareUpdate(duplicate, "複製の字幕"));
+        VoiceSubtitles.Update(duplicate, VoiceSubtitles.PrepareUpdate(duplicate, "複製の字幕"), copies[0].Length.Value);
         Assert.That(Body(copies[1]).Text.Value, Is.EqualTo("複製の字幕"));
         Assert.That(Body(caption).Text.Value, Is.EqualTo("こんにちは。"));
-        VoiceSubtitles.Update(original, VoiceSubtitles.PrepareUpdate(original, "元の字幕"));
+        VoiceSubtitles.Update(original, VoiceSubtitles.PrepareUpdate(original, "元の字幕"), speech.Length.Value);
         Assert.That(Body(caption).Text.Value, Is.EqualTo("元の字幕"));
         Assert.That(Body(copies[1]).Text.Value, Is.EqualTo("複製の字幕"));
         ObjectRegenerator.Regenerate(speech, out Element soundOnly);
@@ -635,6 +727,37 @@ public class SubtitleTests
                 else Assert.That(count, Is.Zero, $"No subtitle should be visible at {seconds}s.");
             }
         });
+    }
+
+    [AvaloniaTest]
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Regeneration_lengthens_the_scene_only_when_the_timeline_adjusts_its_duration(bool adjust)
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        editor.Configuration.EditorConfig.AutoAdjustSceneDuration.Value = adjust;
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.SelectedStyle.Value = tab.SelectedVoice.Value.Styles.First();
+        tab.Text.Value = "最初のセリフ。";
+        tab.Subtitles.SelectedId = Guid.Empty;
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        var speech = controller.FindHierarchicalParent<Element>()!;
+        var caption = Caption(editor.Scene);
+        speech.Length.Value = At(0.05);
+        caption.Start.Value = At(0.05);
+        editor.Scene.Duration.Value = At(0.05);
+        using var model = TtsControllerTests.CreateModel(editor, controller);
+        controller.Text.Value = "更新したセリフ。";
+
+        await model.Regenerate();
+
+        Assert.That(speech.Length.Value, Is.EqualTo(At(0.2)), model.Message.Value);
+        Assert.That(caption.Length.Value, Is.EqualTo(At(0.2)));
+        Assert.That(editor.Scene.Duration.Value, Is.EqualTo(adjust ? At(0.25) : At(0.05)));
     }
 
     [AvaloniaTest]
