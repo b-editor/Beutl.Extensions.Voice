@@ -124,6 +124,36 @@ public partial class PsdLipSyncTests
     }
 
     [AvaloniaTest]
+    public async Task Regeneration_extends_a_generated_character_and_the_scene_duration()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        editor.Configuration.EditorConfig.AutoAdjustSceneDuration.Value = true;
+        var target = Character(editor.Scene);
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.SelectedStyle.Value = tab.SelectedVoice.Value.Styles.First();
+        tab.Text.Value = "最初のセリフ。";
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        var speech = controller.FindHierarchicalParent<Element>()!;
+        var character = target.FindHierarchicalParent<Element>()!;
+        PsdLipSync.Connect(controller, target, extendToSpeech: true);
+        speech.Length.Value = At(0.05);
+        character.Length.Value = At(0.05);
+        editor.Scene.Duration.Value = At(0.05);
+        using var model = TtsControllerTests.CreateModel(editor, controller);
+        controller.Text.Value = "更新したセリフ。";
+
+        await model.Regenerate();
+
+        Assert.That(speech.Length.Value, Is.EqualTo(At(0.2)), model.Message.Value);
+        Assert.That(character.Length.Value, Is.EqualTo(At(0.2)));
+        Assert.That(editor.Scene.Duration.Value, Is.EqualTo(At(0.2)));
+    }
+
+    [AvaloniaTest]
     public async Task A_template_adds_its_character_when_the_scene_has_none()
     {
         using var source = Editor();

@@ -183,7 +183,8 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
                 {
                     var (_, scene) = GetEditableTarget();
                     return (scene, _history!);
-                }, cancellation.Token);
+                }, cancellation.Token,
+                autoAdjustDuration: VoicePlacement.AutoAdjustsDuration(_editorConfig));
             Message.Value = "音声を再生成しました。";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }

@@ -116,14 +116,16 @@ internal static class VoiceSubtitles
 
     public static string CaptionName(string text) => "字幕: " + VoiceElementFactory.Name(text);
 
-    private static IEnumerable<(SubtitleController Link, Element Element)> LinkedCaptions(TtsController controller) =>
+    private static IEnumerable<(SubtitleController Link, Element Element)> LinkedLinks(TtsController controller) =>
         controller.FindHierarchicalParent<Scene>()!.EnumerateAllChildren<SubtitleController>()
             .Where(x => x.IsEnabled.Value && x.SourceId.Value == controller.Id.Value)
-            .Select(link => (Link: link, Element: link.FindHierarchicalParent<Element>()!))
-            .DistinctBy(x => x.Element.Id.Value);
+            .Select(link => (Link: link, Element: link.FindHierarchicalParent<Element>()!));
+
+    private static IEnumerable<(SubtitleController Link, Element Element)> LinkedCaptions(TtsController controller) =>
+        LinkedLinks(controller).DistinctBy(x => x.Element.Id.Value);
 
     private static IEnumerable<(SubtitleController Link, TextBlock Target, SubtitleTextBinding Binding)> LinkedTargets(TtsController controller) =>
-        LinkedCaptions(controller)
+        LinkedLinks(controller)
             .SelectMany(x => x.Element.EnumerateAllChildren<TextBlock>()
                 .Select(target => (Target: target, Binding: x.Link.TextBindings.Value.FirstOrDefault(item => item.TextId == target.Id.Value)))
                 .Where(item => item.Binding != null)
@@ -171,6 +173,7 @@ internal static class VoiceSubtitles
     private static bool ShouldUpdate(Scene scene, TtsController controller, CaptionUpdate update, string text, MediaTime? length) =>
         update.Link.IsEnabled.Value
         && update.Link.SourceId.Value == controller.Id.Value
+        && update.Link.FindHierarchicalParent<Element>() == update.Element
         && update.Element.FindHierarchicalParent<Scene>() == scene
         && (update.Element.Name.Value != CaptionName(text) || length is { } value && update.Element.Length.Value != value);
 

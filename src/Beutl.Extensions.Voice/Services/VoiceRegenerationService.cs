@@ -44,7 +44,7 @@ internal static class VoiceRegenerationService
 
     public static async Task RegenerateAsync(TtsController controller, VoiceGeneration request, AudioQueryModel? query,
         Func<(Scene Scene, HistoryManager History)> getEditor, CancellationToken cancellationToken = default,
-        bool replacePreset = false, VoicePreset? preset = null)
+        bool replacePreset = false, VoicePreset? preset = null, bool autoAdjustDuration = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(request.Text)) throw new InvalidOperationException("テキストを入力してください。");
@@ -84,11 +84,17 @@ internal static class VoiceRegenerationService
                 && !effects.Children.OfType<ResamplingEffect>().Any() ? method : (ResamplingMethod?)null;
             history.ExecuteInTransaction(() =>
             {
+                // Recheck under the history lock so a concurrent regeneration or timeline edit cannot be overwritten
+                // between the checks made after synthesis and the writes below.
+                _ = ValidateTarget();
                 if (resampling is { } added) VoiceElementFactory.AddResampling(sound, added);
                 VoiceSubtitles.Update(controller, subtitleUpdates, length);
                 sound.Source.Value = nextSource;
                 element.Name.Value = VoiceElementFactory.Name(request.Text);
                 element.Length.Value = length;
+                ExtendCharacter(scene, controller, element.Range, autoAdjustDuration);
+                if (autoAdjustDuration && scene.Start.Value + scene.Duration.Value < element.Range.End)
+                    scene.Duration.Value = element.Range.End - scene.Start.Value;
                 controller.Text.Value = request.Text;
                 if (replacePreset) controller.AppliedPreset.Value = preset;
                 controller.Generation.Value = request with { Settings = output.Settings, AudioQueryJson = output.Json };
@@ -133,6 +139,15 @@ internal static class VoiceRegenerationService
             }
 
             throw new InvalidOperationException("生成した音声の長さを取得できませんでした。");
+        }
+
+        static void ExtendCharacter(Scene scene, TtsController controller, TimeRange range, bool autoAdjustDuration)
+        {
+            if (controller.LipSyncGroupId.Value == Guid.Empty) return;
+            var target = PsdLipSync.Targets(scene)
+                .FirstOrDefault(x => PsdLipSync.GroupOf(x) == controller.LipSyncGroupId.Value);
+            if (target != null)
+                PsdLipSyncPresets.Extend(scene, target, range, autoAdjustDuration: autoAdjustDuration);
         }
     }
 }
