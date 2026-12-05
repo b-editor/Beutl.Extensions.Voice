@@ -20,9 +20,10 @@ internal static class VoicePlacement
     {
         speech.ZIndex.Value = PsdLipSyncPresets.FreeLayer(scene, speech.Range, speech.ZIndex.Value);
         scene.AddChild(speech, ElementOverlapHandling.ThrowException, autoAdjustDuration);
-        if (lipSync != null)
+        // A saved character that cannot be restored (for example, PsdTachie is not installed) leaves audio only.
+        if (lipSync != null && PsdLipSyncPresets.CanRestore(lipSync))
             PsdLipSyncPresets.Connect(scene, [(speech.Objects.OfType<TtsController>().Single(), lipSync)],
-                autoAdjustDuration, createNewCharacter);
+                autoAdjustDuration, createNewCharacter: createNewCharacter);
         VoiceSubtitles.Place(scene, speech, subtitleTemplate, autoAdjustDuration);
     }
 }

@@ -42,7 +42,8 @@ internal static class VoiceRegenerationService
 
     public static async Task RegenerateAsync(TtsController controller, VoiceGeneration request, AudioQueryModel? query,
         Func<(Scene Scene, HistoryManager History)> getEditor, CancellationToken cancellationToken = default,
-        bool replacePreset = false, VoicePreset? preset = null, Action? updateLipSync = null)
+        bool replacePreset = false, VoicePreset? preset = null, Action? updateLipSync = null,
+        Guid? expectedLipSyncGroup = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(request.Text)) throw new InvalidOperationException("テキストを入力してください。");
@@ -107,6 +108,8 @@ internal static class VoiceRegenerationService
                 || controller.Text.Value != previousText || controller.AppliedPreset.Value != previousPreset
                 || controller.Generation.Value != previousGeneration || controller.Draft.Value != previousDraft)
                 throw new InvalidOperationException("生成中に対象の設定が変わりました。もう一度再生成してください。");
+            if (expectedLipSyncGroup is { } group && controller.LipSyncGroupId.Value != group)
+                throw new InvalidOperationException("生成中に立ち絵の連携が変わりました。もう一度再生成してください。");
             if (scene.IsElementLocked(element))
                 throw new InvalidOperationException("読み上げ要素またはレイヤーがロックされています。");
             return current.History;

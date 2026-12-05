@@ -180,6 +180,24 @@ public partial class PsdLipSyncTests
     }
 
     [AvaloniaTest]
+    public async Task Speech_generation_skips_a_saved_character_that_cannot_be_restored()
+    {
+        using var editor = Editor();
+        using var model = new TtsTabViewModel(new(), editor, (text, settings, _) => Synthesize(text, settings));
+        ConfigureSpeech(model, GenerationPreset());
+        model.LipSync.Preset = new("missing.psd", "{}");
+        Assert.That(model.LipSync.CapturePreset(), Is.Not.Null, "The saved choice stays visible for editing.");
+        using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
+        using var subscription = editor.History.Subscribe(observer);
+        editor.Time.Value = At(1);
+        await model.Generate();
+        Assert.That(PsdLipSync.Targets(editor.Scene), Is.Empty);
+        Assert.That(editor.Scene.EnumerateAllChildren<TtsController>().Single().LipSyncGroupId.Value,
+            Is.EqualTo(Guid.Empty));
+        Assert.That(model.Message.Value, Does.Contain("音声のみ"), model.Message.Value);
+    }
+
+    [AvaloniaTest]
     public async Task A_template_adds_its_character_when_the_scene_has_none()
     {
         using var source = Editor();

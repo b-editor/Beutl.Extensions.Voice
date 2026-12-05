@@ -66,7 +66,9 @@ public partial class TtsControllerViewModel
                 || !scene.IsElementLocked(element) || PsdLipSync.HasLink(x))
             .Select(x => new LipSyncChoice(null, $"シーン: {PsdLipSync.TargetName(x)}", Target: x)).ToArray();
         // The applied preset's saved character comes before templates, as it belongs to this voice.
+        // Without PsdTachie it cannot be restored, so it is left out and the speech stays unlinked.
         LipSyncChoice[] preset = _controller.AppliedPreset.Value?.LipSync is { } lipSync
+            && PsdLipSyncPresets.CanRestore(lipSync)
             ? [new LipSyncChoice(null, $"プリセット: {Path.GetFileNameWithoutExtension(lipSync.PsdPath)}", lipSync)]
             : [];
         var templates = PsdLipSyncPresets.CharacterTemplates(LoadTemplates())
@@ -110,7 +112,7 @@ public partial class TtsControllerViewModel
                 var preset = choice.Preset ?? PsdLipSyncPresets.Capture(LoadTemplates(), choice.Id!.Value);
                 bool createNew = CreateNewLipSyncCharacter;
                 _history!.ExecuteInTransaction(() => PsdLipSyncPresets.Connect(scene, [(_controller, preset)],
-                    VoicePlacement.AutoAdjustsDuration(_editorConfig), createNew));
+                    VoicePlacement.AutoAdjustsDuration(_editorConfig), createNewCharacter: createNew));
                 // Creating happens once; the next link reuses the character it made.
                 if (createNew) CreateNewLipSyncCharacter = false;
                 createdNew = createNew;
@@ -130,6 +132,8 @@ public partial class TtsControllerViewModel
         {
             var (_, scene) = GetEditableTarget();
             _history!.ExecuteInTransaction(() => PsdLipSync.Disconnect(_controller, scene));
+            // Regeneration must not treat the disconnected choice as a new link request.
+            SelectedLipSyncChoice.Value = null;
             RefreshLipSyncStatus();
             Message.Value = "口パクの連携を解除しました。";
         }

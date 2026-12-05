@@ -167,9 +167,9 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
             {
                 element.ZIndex.Value = PsdLipSyncPresets.FreeLayer(scene, element.Range, request.Layer);
                 scene.AddChild(element, ElementOverlapHandling.ThrowException, autoAdjustDuration);
-                if (preset?.LipSync is { } lipSync)
+                if (preset?.LipSync is { } lipSync && PsdLipSyncPresets.CanRestore(lipSync))
                     PsdLipSyncPresets.Connect(scene, [(element.Objects.OfType<TtsController>().Single(), lipSync)],
-                        autoAdjustDuration, request.CreateNewCharacter);
+                        autoAdjustDuration, createNewCharacter: request.CreateNewCharacter);
                 VoiceSubtitles.Place(scene, element, subtitle, autoAdjustDuration);
             }, "Generate speech (MCP)", cancellationToken: cancellationToken);
             committed = true;

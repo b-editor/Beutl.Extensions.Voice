@@ -94,7 +94,7 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
                 _controller.AppliedPreset.Value = preset;
                 _controller.Draft.Value = draft;
             });
-            Message.Value = preset.LipSync != null
+            Message.Value = preset.LipSync != null && PsdLipSyncPresets.CanRestore(preset.LipSync)
                 ? "プリセットを適用しました。「再生成」で音声と立ち絵に反映します。"
                 : "プリセットを適用しました。「再生成」で音声に反映します。";
         }
@@ -193,14 +193,18 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
             var lipSyncPreset = character?.Preset;
             if (lipSyncPreset == null && character?.Id is { } id)
                 lipSyncPreset = PsdLipSyncPresets.Capture(LoadTemplates(), id);
+            // A saved character that cannot be restored (for example, PsdTachie is not installed) must not block audio.
+            if (lipSyncPreset != null && character?.Target == null && !PsdLipSyncPresets.CanRestore(lipSyncPreset))
+                lipSyncPreset = null;
             var lipSyncTarget = character?.Target;
             bool createNew = CreateNewLipSyncCharacter && lipSyncPreset != null;
+            Guid lipSyncGroup = _controller.LipSyncGroupId.Value;
             Action? updateLipSync = lipSyncTarget != null || lipSyncPreset != null
                 ? () =>
                 {
                     if (lipSyncTarget != null) PsdLipSync.Connect(_controller, lipSyncTarget);
                     else PsdLipSyncPresets.Connect(scene, [(_controller, lipSyncPreset!)],
-                        VoicePlacement.AutoAdjustsDuration(_editorConfig), createNew);
+                        VoicePlacement.AutoAdjustsDuration(_editorConfig), createNewCharacter: createNew);
                 }
                 : null;
             await VoiceRegenerationService.RegenerateAsync(_controller, request, CopyCurrentQuery(),
@@ -208,7 +212,8 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
                 {
                     var (_, current) = GetEditableTarget();
                     return (current, _history!);
-                }, cancellation.Token, updateLipSync: updateLipSync);
+                }, cancellation.Token, updateLipSync: updateLipSync,
+                expectedLipSyncGroup: updateLipSync != null ? lipSyncGroup : null);
             // Creating happens once; the next regeneration reuses the character it made.
             if (createNew) CreateNewLipSyncCharacter = false;
             Message.Value = "音声を再生成しました。";
