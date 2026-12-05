@@ -62,7 +62,7 @@
                             <icons:FluentIcon Icon="ArrowClockwise" FontSize="16" />
                         </Button>
                     </Grid>
-                    <TextBlock Text="シーンにPSD立ち絵がありません。PSD立ち絵を追加するか、「テンプレートとして保存」してください。" FontSize="12" TextWrapping="Wrap"
+                    <TextBlock Text="連携できるPSD立ち絵がありません。PSD立ち絵を追加するか、ロックを解除するか、「テンプレートとして保存」してください。" FontSize="12" TextWrapping="Wrap"
                                IsVisible="{Binding !HasLipSyncChoices.Value}" />
                     <Grid ColumnDefinitions="*,*">
                         <Button x:Name="ConnectLipSyncButton" Content="連携" Command="{Binding ConnectLipSync}"

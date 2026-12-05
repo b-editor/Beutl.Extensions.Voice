@@ -39,13 +39,18 @@ internal static class PsdLipSync
     public static void ValidateTarget(Scene scene, EngineObject target)
     {
         if (target.FindHierarchicalParent<Scene>() != scene || target.FindHierarchicalParent<Element>() is not { } element
-            || !TryGetProperties(target, out var audio, out var offset))
+            || !TryGetProperties(target, out _, out _))
             throw new InvalidOperationException("連携先のPSD立ち絵が見つかりません。");
         // Joining an existing group changes only the voice, so a locked character can still be reused.
-        bool alreadyLinked = audio.Expression is VoiceLipSyncAudioExpression { GroupId: var group } && group != Guid.Empty
-            && offset.Expression is VoiceLipSyncOffsetExpression offsetExpression && offsetExpression.GroupId == group;
-        if (!alreadyLinked && scene.IsElementLocked(element))
+        if (!HasLink(target) && scene.IsElementLocked(element))
             throw new InvalidOperationException("立ち絵の要素またはレイヤーがロックされています。");
+    }
+
+    public static bool HasLink(EngineObject target)
+    {
+        if (!TryGetProperties(target, out var audio, out var offset)) return false;
+        return audio.Expression is VoiceLipSyncAudioExpression { GroupId: var group } && group != Guid.Empty
+            && offset.Expression is VoiceLipSyncOffsetExpression offsetExpression && offsetExpression.GroupId == group;
     }
 
     public static Guid GroupOf(EngineObject target)

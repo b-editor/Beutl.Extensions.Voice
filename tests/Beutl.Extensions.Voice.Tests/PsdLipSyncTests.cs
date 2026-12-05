@@ -453,12 +453,33 @@ public partial class PsdLipSyncTests
         Assert.That(overlapping.LipSyncAudio.Expression, Is.Null);
         Assert.That(far.LipSyncAudio.Expression, Is.Null);
         Assert.That(PsdLipSync.Targets(editor.Scene).Count(), Is.EqualTo(3), "Linking a scene character adds none.");
+        Assert.That(nearElement.Range, Is.EqualTo(TimeRange.FromRange(At(0), At(7.9))),
+            "Linking keeps a manually placed character's range.");
 
         Assert.That(editor.History.Undo(), Is.True);
         Assert.That(speech.Controller.LipSyncGroupId.Value, Is.EqualTo(Guid.Empty));
         Assert.That(near.LipSyncAudio.Expression, Is.Null);
         Assert.That(editor.History.Redo(), Is.True);
         Assert.That(speech.Controller.LipSyncGroupId.Value, Is.EqualTo(PsdLipSync.GroupOf(near)));
+    }
+
+    [AvaloniaTest]
+    public void Controller_omits_locked_characters_that_are_not_linked_yet()
+    {
+        using var editor = Editor();
+        var available = Character(editor.Scene);
+        var locked = Character(editor.Scene);
+        var linkedLocked = Character(editor.Scene);
+        var speech = Speech(editor.Scene, 1);
+        PsdLipSync.Connect(speech.Controller, linkedLocked);
+        locked.FindHierarchicalParent<Element>()!.IsLocked.Value = true;
+        linkedLocked.FindHierarchicalParent<Element>()!.IsLocked.Value = true;
+        using var model = TtsControllerTests.CreateModel(editor, speech.Controller);
+        model.RefreshLipSyncChoices();
+        var targets = model.LipSyncChoices.Value.Select(x => x.Target).ToArray();
+        Assert.That(targets, Does.Contain(available));
+        Assert.That(targets, Does.Contain(linkedLocked), "A locked character can still join its existing group.");
+        Assert.That(targets, Does.Not.Contain(locked));
     }
 
     [AvaloniaTest]

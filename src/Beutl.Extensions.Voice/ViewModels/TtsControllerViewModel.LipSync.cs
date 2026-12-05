@@ -39,6 +39,9 @@ public partial class TtsControllerViewModel
         var scene = _controller.FindHierarchicalParent<Scene>();
         var characters = scene == null ? [] : PsdLipSyncPresets
             .OrderByProximity(PsdLipSync.Targets(scene), _controller.TimeRange.Value)
+            // A locked character that is not linked yet cannot change, so offering it only leads to a lock error.
+            .Where(x => x.FindHierarchicalParent<Element>() is not { } element
+                || !scene.IsElementLocked(element) || PsdLipSync.HasLink(x))
             .Select(x => new LipSyncChoice(null, $"シーン: {PsdLipSync.TargetName(x)}", Target: x)).ToArray();
         var templates = PsdLipSyncPresets.CharacterTemplates(LoadTemplates())
             .Select(x => new LipSyncChoice(x.Id, $"テンプレート: {x.Name.Value}")).ToArray();
@@ -72,6 +75,7 @@ public partial class TtsControllerViewModel
         {
             var (_, scene) = GetEditableTarget();
             if (SelectedLipSyncChoice.Value is { Target: { } target })
+                // Keep a manually placed character's timing; only characters added from a template are extended.
                 _history!.ExecuteInTransaction(() => PsdLipSync.Connect(_controller, target));
             else if (SelectedLipSyncChoice.Value?.Id is { } id)
             {
