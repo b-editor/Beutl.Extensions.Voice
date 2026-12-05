@@ -88,13 +88,14 @@ internal static class VoiceRegenerationService
                 // between the checks made after synthesis and the writes below.
                 _ = ValidateTarget();
                 if (resampling is { } added) VoiceElementFactory.AddResampling(sound, added);
-                VoiceSubtitles.Update(controller, subtitleUpdates, length);
+                var captionEnd = VoiceSubtitles.Update(controller, subtitleUpdates, length);
                 sound.Source.Value = nextSource;
                 element.Name.Value = VoiceElementFactory.Name(request.Text);
                 element.Length.Value = length;
                 ExtendCharacter(scene, controller, element.Range, autoAdjustDuration);
-                if (autoAdjustDuration && scene.Start.Value + scene.Duration.Value < element.Range.End)
-                    scene.Duration.Value = element.Range.End - scene.Start.Value;
+                var contentEnd = captionEnd is { } end && end > element.Range.End ? end : element.Range.End;
+                if (autoAdjustDuration && scene.Start.Value + scene.Duration.Value < contentEnd)
+                    scene.Duration.Value = contentEnd - scene.Start.Value;
                 controller.Text.Value = request.Text;
                 if (replacePreset) controller.AppliedPreset.Value = preset;
                 controller.Generation.Value = request with { Settings = output.Settings, AudioQueryJson = output.Json };

@@ -522,6 +522,43 @@ public class SubtitleTests
     }
 
     [AvaloniaTest]
+    public async Task Regeneration_updates_a_caption_when_its_first_link_is_disabled_during_synthesis()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.SelectedStyle.Value = tab.SelectedVoice.Value.Styles.First();
+        tab.Text.Value = "最初のセリフ。";
+        tab.Subtitles.SelectedId = Guid.Empty;
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        var caption = Caption(editor.Scene);
+        var firstLink = caption.Objects.OfType<SubtitleController>().Single();
+        var first = Body(caption);
+        var second = new TextBlock { Text = { Value = "二番目の字幕" } };
+        caption.AddObject(second);
+        caption.AddObject(new SubtitleController
+        {
+            SourceId = { Value = controller.Id.Value },
+            TextBindings = { Value = [new SubtitleTextBinding(second.Id.Value, "{text}")] }
+        });
+        using var model = TtsControllerTests.CreateModel(editor, controller);
+        controller.Text.Value = "更新したセリフ。";
+        server.PauseAt = "/tts/synthesis";
+        var regenerate = model.Regenerate();
+        await server.Paused.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        firstLink.IsEnabled.Value = false;
+        server.Resume.TrySetResult();
+        await regenerate;
+        server.PauseAt = null;
+        Assert.That(first.Text.Value, Is.EqualTo("最初のセリフ。"));
+        Assert.That(second.Text.Value, Is.EqualTo("更新したセリフ。"));
+        Assert.That(caption.Name.Value, Is.EqualTo(VoiceSubtitles.CaptionName("更新したセリフ。")));
+    }
+
+    [AvaloniaTest]
     public async Task Reload_and_pair_duplication_keep_links_independent_from_the_original()
     {
         using var editor = Editor();
@@ -705,10 +742,13 @@ public class SubtitleTests
         tab.SelectedVoice.Value = tab.Voice.Value.Single();
         tab.SelectedStyle.Value = tab.SelectedVoice.Value.Styles.First();
         tab.Text.Value = "最初のセリフ。";
+        tab.Subtitles.SelectedId = Guid.Empty;
         await tab.Generate();
         var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
         var speech = controller.FindHierarchicalParent<Element>()!;
+        var caption = Caption(editor.Scene);
         speech.Length.Value = At(0.05);
+        caption.Start.Value = At(0.05);
         editor.Scene.Duration.Value = At(0.05);
         using var model = TtsControllerTests.CreateModel(editor, controller);
         controller.Text.Value = "更新したセリフ。";
@@ -716,7 +756,8 @@ public class SubtitleTests
         await model.Regenerate();
 
         Assert.That(speech.Length.Value, Is.EqualTo(At(0.2)), model.Message.Value);
-        Assert.That(editor.Scene.Duration.Value, Is.EqualTo(adjust ? At(0.2) : At(0.05)));
+        Assert.That(caption.Length.Value, Is.EqualTo(At(0.2)));
+        Assert.That(editor.Scene.Duration.Value, Is.EqualTo(adjust ? At(0.25) : At(0.05)));
     }
 
     [AvaloniaTest]
