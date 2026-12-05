@@ -124,6 +124,62 @@ public partial class PsdLipSyncTests
     }
 
     [AvaloniaTest]
+    public async Task Speech_generation_can_add_a_new_character_from_the_template()
+    {
+        using var editor = Editor();
+        var existing = Character(editor.Scene);
+        var existingElement = existing.FindHierarchicalParent<Element>()!;
+        var template = SavedTemplate(existing, "会話の立ち絵");
+        using var model = new TtsTabViewModel(new(), editor, (text, settings, _) => Synthesize(text, settings), () => [template]);
+        ConfigureSpeech(model, GenerationPreset());
+        model.LipSync.SelectedId = template.Id;
+        Assert.That(model.LipSync.CanChooseCharacterMode.Value, Is.True);
+        Assert.That(model.LipSync.CreateNewCharacter, Is.False, "The scene's character is used by default.");
+        model.LipSync.CreateNewCharacter = true;
+        using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
+        using var subscription = editor.History.Subscribe(observer);
+        editor.Time.Value = At(2);
+        await model.Generate();
+        var targets = PsdLipSync.Targets(editor.Scene).ToArray();
+        Assert.That(targets, Has.Length.EqualTo(2), model.Message.Value);
+        Assert.That(targets, Does.Contain(existing));
+        var added = (PsdTachieDrawable)targets.Single(x => x != existing);
+        var speech = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        Assert.That(added.Source.Value!.Uri.LocalPath, Is.EqualTo(existing.Source.Value!.Uri.LocalPath));
+        Assert.That(speech.LipSyncGroupId.Value,
+            Is.EqualTo(PsdLipSync.GroupOf(added)).And.Not.EqualTo(Guid.Empty));
+        Assert.That(model.LipSync.CreateNewCharacter, Is.False, "Creating happens once; the next Add reuses the character.");
+        Assert.That(existing.LipSyncAudio.Expression, Is.Null);
+        Assert.That(added.FindHierarchicalParent<Element>()!.Range,
+            Is.EqualTo(speech.FindHierarchicalParent<Element>()!.Range));
+        Assert.That(existingElement.Start.Value, Is.EqualTo(At(0)));
+        Assert.That(existingElement.Range.End, Is.EqualTo(At(10)), "The existing character keeps its range.");
+        Assert.That(editor.History.Undo(), Is.True);
+        Assert.That(PsdLipSync.Targets(editor.Scene).Single(), Is.SameAs(existing));
+        Assert.That(editor.Scene.EnumerateAllChildren<TtsController>(), Is.Empty);
+    }
+
+    [AvaloniaTest]
+    public async Task Speech_tab_saves_whether_to_create_a_new_character()
+    {
+        using var editor = Editor();
+        var template = SavedTemplate(Character(editor.Scene), "会話の立ち絵");
+        using var model = new TtsTabViewModel(new(), editor, (text, settings, _) => Synthesize(text, settings), () => [template]);
+        ConfigureSpeech(model, GenerationPreset());
+        model.LipSync.SelectedId = template.Id;
+        model.LipSync.CreateNewCharacter = true;
+        var state = new JsonObject();
+        model.WriteToJson(state);
+        Assert.That(state["LipSyncCreateNew"]!.GetValue<bool>(), Is.True);
+        using var restored = new TtsTabViewModel(new(), editor, (text, settings, _) => Synthesize(text, settings), () => [template]);
+        restored.Voice.Value = model.Voice.Value;
+        restored.ReadFromJson(state);
+        await Settle();
+        Assert.That(restored.LipSync.SelectedId, Is.EqualTo(template.Id));
+        Assert.That(restored.LipSync.CreateNewCharacter, Is.True);
+    }
+
+    [AvaloniaTest]
     public async Task A_template_adds_its_character_when_the_scene_has_none()
     {
         using var source = Editor();
@@ -334,6 +390,13 @@ public partial class PsdLipSyncTests
             combo.IsDropDownOpen = false;
             await Settle();
             Assert.That(model.LipSync.SelectedId, Is.EqualTo(drawable.Id));
+            var mode = picker.FindControl<ComboBox>("CharacterModeSelector")!;
+            Assert.That(mode.IsVisible, Is.True);
+            Assert.That(mode.ItemCount, Is.EqualTo(2));
+            Assert.That(mode.SelectedItem, Is.SameAs(LipSyncCharacterModes.Existing));
+            mode.SelectedItem = LipSyncCharacterModes.New;
+            await Settle();
+            Assert.That(model.LipSync.CreateNewCharacter, Is.True);
             Assert.That(model.LipSync.CapturePreset()!.PsdPath, Is.EqualTo(first.Source.Value!.Uri.LocalPath));
             Capture("reading-template", picker, view.FindControl<Button>("AddSpeechButton")!);
             model.SelectedPreset.Value = preset;

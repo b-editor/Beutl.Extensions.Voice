@@ -210,6 +210,38 @@ public partial class VoiceMcpToolTests
     }
 
     [AvaloniaTest]
+    public async Task Generate_can_create_a_new_character_instead_of_reusing_the_scene_one()
+    {
+        using var server = new EngineServer();
+        var engine = await HttpVoiceEngine.DiscoverAsync(new() { Url = server.Url });
+        VoiceEngineStore.Save(engine);
+        using var editor = Editor();
+        var existing = new PsdTachieDrawable
+        {
+            Source = { Value = new TachieFileSource(new Uri(Path.Combine(AppContext.BaseDirectory, "TestData", "tachie_rle.psd"))) }
+        };
+        var element = new Element { Name = { Value = "Existing" }, Length = { Value = MediaTime.FromSeconds(20) } };
+        element.AddObject(existing);
+        editor.Scene.AddChild(element, ElementOverlapHandling.Auto, true);
+        var preset = new VoicePreset
+        {
+            Name = "Narrator", Settings = Voice(engine), LipSync = PsdLipSyncPresets.Capture(existing)
+        };
+        VoicePresetStore.Save(VoicePresetStore.GlobalPath, preset);
+        Data(await Invoke("voice_generate",
+            new { text = "再利用", presetId = preset.Id, startSeconds = 1, createNewCharacter = false }, editor));
+        Assert.That(PsdLipSync.Targets(editor.Scene).Count(), Is.EqualTo(1));
+        Assert.That(editor.Scene.EnumerateAllChildren<TtsController>().Single().LipSyncGroupId.Value,
+            Is.EqualTo(PsdLipSync.GroupOf(existing)));
+        Data(await Invoke("voice_generate",
+            new { text = "新規", presetId = preset.Id, startSeconds = 4, layer = 2, createNewCharacter = true }, editor));
+        Assert.That(PsdLipSync.Targets(editor.Scene).Count(), Is.EqualTo(2));
+        var voices = editor.Scene.EnumerateAllChildren<TtsController>().OrderBy(x => x.TimeRange.Value.Start).ToArray();
+        Assert.That(voices[1].LipSyncGroupId.Value,
+            Is.Not.EqualTo(PsdLipSync.GroupOf(existing)).And.Not.EqualTo(Guid.Empty));
+    }
+
+    [AvaloniaTest]
     [TestCase("{}")]
     [TestCase("{\"text\":\"hello\"}")]
     [TestCase("{\"text\":\" \",\"voice\":{\"speakerUuid\":\"a\",\"styleId\":0}}")]

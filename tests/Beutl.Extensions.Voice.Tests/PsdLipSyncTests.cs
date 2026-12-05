@@ -464,6 +464,64 @@ public partial class PsdLipSyncTests
     }
 
     [AvaloniaTest]
+    public void Controller_can_add_a_new_character_from_a_template()
+    {
+        using var editor = Editor();
+        var existing = Character(editor.Scene);
+        var speech = Speech(editor.Scene, 1);
+        var template = SavedTemplate(existing, "会話の立ち絵");
+        using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
+        using var subscription = editor.History.Subscribe(observer);
+        using var model = TtsControllerTests.CreateModel(editor, speech.Controller, () => [template]);
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Id == template.Id);
+        Assert.That(model.CanChooseLipSyncCharacterMode.Value, Is.True);
+        Assert.That(model.CreateNewLipSyncCharacter, Is.False, "The scene's character is used by default.");
+        model.CreateNewLipSyncCharacter = true;
+        model.ConnectLipSync();
+        Assert.That(model.Message.Value, Is.EqualTo("新しい立ち絵を生成して連携しました。"));
+        var targets = PsdLipSync.Targets(editor.Scene).ToArray();
+        Assert.That(targets, Has.Length.EqualTo(2), model.Message.Value);
+        var added = targets.Single(x => x != existing);
+        Assert.That(speech.Controller.LipSyncGroupId.Value,
+            Is.EqualTo(PsdLipSync.GroupOf(added)).And.Not.EqualTo(Guid.Empty));
+        Assert.That(existing.LipSyncAudio.Expression, Is.Null);
+        Assert.That(model.CreateNewLipSyncCharacter, Is.False, "Creating happens once; the next link reuses the character.");
+        Assert.That(editor.History.Undo(), Is.True);
+        Assert.That(speech.Controller.LipSyncGroupId.Value, Is.EqualTo(Guid.Empty));
+        Assert.That(PsdLipSync.Targets(editor.Scene).Single(), Is.SameAs(existing));
+    }
+
+    [AvaloniaTest]
+    public void Controller_apply_preset_selects_its_saved_character()
+    {
+        using var editor = Editor();
+        var existing = Character(editor.Scene);
+        var speech = Speech(editor.Scene, 1);
+        var preset = GenerationPreset() with { LipSync = PsdLipSyncPresets.Capture(existing) };
+        using var model = TtsControllerTests.CreateModel(editor, speech.Controller);
+        model.SelectedPreset.Value = preset;
+        model.ApplyPreset();
+        var choice = model.LipSyncChoices.Value.Single(x => x.Preset == preset.LipSync);
+        Assert.That(model.SelectedLipSyncChoice.Value, Is.SameAs(choice));
+        Assert.That(model.CanChooseLipSyncCharacterMode.Value, Is.True);
+    }
+
+    [AvaloniaTest]
+    public void Controller_selecting_a_scene_character_turns_the_new_character_choice_off()
+    {
+        using var editor = Editor();
+        var existing = Character(editor.Scene);
+        var speech = Speech(editor.Scene, 1);
+        var template = SavedTemplate(existing, "会話の立ち絵");
+        using var model = TtsControllerTests.CreateModel(editor, speech.Controller, () => [template]);
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Id == template.Id);
+        model.CreateNewLipSyncCharacter = true;
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Target == existing);
+        Assert.That(model.CanChooseLipSyncCharacterMode.Value, Is.False);
+        Assert.That(model.CreateNewLipSyncCharacter, Is.False);
+    }
+
+    [AvaloniaTest]
     public void Controller_omits_locked_characters_that_are_not_linked_yet()
     {
         using var editor = Editor();
@@ -531,6 +589,40 @@ public partial class PsdLipSyncTests
     }
 
     [AvaloniaTest]
+    public async Task Regeneration_can_add_a_new_character_and_its_undo_restores_the_scene()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        var existing = Character(editor.Scene);
+        using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
+        using var subscription = editor.History.Subscribe(observer);
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True, tab.ConnectionMessage.Value);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.Text.Value = "読み上げ";
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        var template = SavedTemplate(existing, "会話の立ち絵");
+        using var model = TtsControllerTests.CreateModel(editor, controller, () => [template]);
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Id == template.Id);
+        model.CreateNewLipSyncCharacter = true;
+        int undoBefore = editor.History.UndoCount;
+        await model.Regenerate();
+        Assert.That(model.Message.Value, Is.EqualTo("音声を再生成しました。"), model.Message.Value);
+        var targets = PsdLipSync.Targets(editor.Scene).ToArray();
+        Assert.That(targets, Has.Length.EqualTo(2));
+        var added = targets.Single(x => x != existing);
+        Assert.That(controller.LipSyncGroupId.Value,
+            Is.EqualTo(PsdLipSync.GroupOf(added)).And.Not.EqualTo(Guid.Empty));
+        Assert.That(model.CreateNewLipSyncCharacter, Is.False);
+        Assert.That(editor.History.UndoCount, Is.EqualTo(undoBefore + 1),
+            "The new character and the regenerated audio share one undo.");
+        Assert.That(editor.History.Undo(), Is.True);
+        Assert.That(controller.LipSyncGroupId.Value, Is.EqualTo(Guid.Empty));
+        Assert.That(PsdLipSync.Targets(editor.Scene).Single(), Is.SameAs(existing));
+    }
+
+    [AvaloniaTest]
     [TestCase(320, false)]
     [TestCase(460, true)]
     public async Task Controller_offers_optional_templates_without_clipping(int width, bool light)
@@ -561,6 +653,7 @@ public partial class PsdLipSyncTests
             selector.SelectedIndex = 0;
             selector.IsDropDownOpen = false;
             await Settle();
+            Assert.That(view.FindControl<ComboBox>("LipSyncCharacterModeSelector")!.IsVisible, Is.True);
             connect.Command!.Execute(null);
             await Settle();
             expander.BringIntoView();

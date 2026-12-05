@@ -42,7 +42,7 @@ internal static class VoiceRegenerationService
 
     public static async Task RegenerateAsync(TtsController controller, VoiceGeneration request, AudioQueryModel? query,
         Func<(Scene Scene, HistoryManager History)> getEditor, CancellationToken cancellationToken = default,
-        bool replacePreset = false, VoicePreset? preset = null)
+        bool replacePreset = false, VoicePreset? preset = null, Action? updateLipSync = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(request.Text)) throw new InvalidOperationException("テキストを入力してください。");
@@ -86,6 +86,7 @@ internal static class VoiceRegenerationService
                 if (replacePreset) controller.AppliedPreset.Value = preset;
                 controller.Generation.Value = request with { Settings = output.Settings, AudioQueryJson = output.Json };
                 controller.Draft.Value = controller.Generation.Value;
+                updateLipSync?.Invoke();
             }, "音声を再生成", cancellationToken: cancellationToken);
             committed = true;
         }

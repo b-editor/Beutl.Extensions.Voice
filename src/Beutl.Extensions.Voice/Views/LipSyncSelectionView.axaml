@@ -6,10 +6,10 @@
              x:CompileBindings="True" x:DataType="vm:LipSyncSelectionViewModel">
     <Expander x:Name="LipSyncExpander" Header="口パク" HorizontalAlignment="Stretch"
               Theme="{StaticResource ToolTabExpanderTheme}">
-        <Grid Margin="8" ColumnDefinitions="*,Auto">
+        <Grid Margin="8" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="8">
             <ComboBox x:Name="LipSyncTemplateSelector" HorizontalAlignment="Stretch" DropDownOpened="RefreshTemplates"
                       AutomationProperties.Name="生成時の口パク連携"
-                      ToolTip.Tip="PSD立ち絵を保存したテンプレートから選択します。同じPSDファイルの立ち絵がシーンにあれば連携し、なければテンプレートの立ち絵を追加します。"
+                      ToolTip.Tip="PSD立ち絵を保存したテンプレートから選択します。下の「立ち絵の生成方法」で、同じPSDファイルの立ち絵を使うか、新しい立ち絵を生成するかを選べます。"
                       ItemsSource="{Binding Choices.Value}" SelectedItem="{Binding Selected.Value, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:LipSyncChoice">
@@ -22,6 +22,17 @@
                     AutomationProperties.Name="立ち絵のテンプレートを再読み込み">
                 <icons:FluentIcon Icon="ArrowClockwise" FontSize="16" />
             </Button>
+            <ComboBox x:Name="CharacterModeSelector" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch"
+                      IsVisible="{Binding CanChooseCharacterMode.Value}"
+                      AutomationProperties.Name="立ち絵の生成方法"
+                      ToolTip.Tip="「既存の立ち絵を使う」は、同じPSDファイルの立ち絵がシーンにあればそれに連携し、なければ生成します。「新しい立ち絵を生成する」は、選んだテンプレートから常に新しい立ち絵を追加します。"
+                      ItemsSource="{Binding CharacterModes}" SelectedItem="{Binding SelectedCharacterMode.Value, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LipSyncCharacterMode">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
         </Grid>
     </Expander>
 </UserControl>

@@ -65,12 +65,13 @@ internal static class PsdLipSyncPresets
     }
 
     // Call inside the same history transaction as audio placement, after adding all speech elements.
+    // createNew adds the template's character even when the scene already shows the same PSD.
     public static void Connect(Scene scene, IEnumerable<(TtsController Controller, VoiceLipSyncPreset Preset)> bindings,
-        bool autoAdjustDuration = true)
+        bool autoAdjustDuration = true, bool createNew = false)
     {
         foreach (var group in bindings.GroupBy(x => FilePathComparison.ResolveCanonicalPath(x.Preset.PsdPath), StringComparer.Ordinal))
         {
-            var targets = FindTargets(scene, group.Key);
+            EngineObject[] targets = createNew ? [] : FindTargets(scene, group.Key);
             bool created = targets.Length == 0;
             if (created)
             {

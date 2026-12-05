@@ -34,8 +34,16 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
         _controller = controller;
         _loadTemplates = templates;
         _lipSyncHistory.AddTo(_subscriptions);
+        InitializeLipSync();
         SelectedPreset.Subscribe(value => HasSelectedPreset.Value = value != null).AddTo(_subscriptions);
-        controller.AppliedPreset.GetObservable().Subscribe(_ => RefreshDetails()).AddTo(_subscriptions);
+        controller.AppliedPreset.GetObservable().Subscribe(preset =>
+        {
+            RefreshDetails();
+            RefreshLipSyncChoices();
+            // Applying a preset brings its saved character into the picker; linking still needs 連携 or 再生成.
+            if (preset?.LipSync is { } lipSync)
+                SelectedLipSyncChoice.Value = LipSyncChoices.Value.FirstOrDefault(x => x.Preset == lipSync);
+        }).AddTo(_subscriptions);
         controller.Draft.GetObservable().Subscribe(_ => RefreshDetails()).AddTo(_subscriptions);
         controller.Generation.GetObservable().Subscribe(_ => RefreshDetails()).AddTo(_subscriptions);
         controller.Text.GetObservable().Subscribe(_ => RefreshDetails()).AddTo(_subscriptions);
@@ -86,7 +94,9 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
                 _controller.AppliedPreset.Value = preset;
                 _controller.Draft.Value = draft;
             });
-            Message.Value = "プリセットを適用しました。「再生成」で音声に反映します。";
+            Message.Value = preset.LipSync != null
+                ? "プリセットを適用しました。「再生成」で音声と立ち絵に反映します。"
+                : "プリセットを適用しました。「再生成」で音声に反映します。";
         }
         catch (Exception ex)
         {
@@ -168,7 +178,7 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
         _regenerationCancellation = cancellation;
         try
         {
-            GetEditableTarget();
+            var (_, scene) = GetEditableTarget();
             var preset = _controller.AppliedPreset.Value;
             var generation = _controller.Generation.Value;
             var settings = CaptureStoredSettings()
@@ -178,12 +188,29 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
                 Text = _controller.Text.Value, Settings = settings,
                 PresetId = preset?.Id ?? generation?.PresetId, PresetName = preset?.Name ?? generation?.PresetName
             };
+            // A chosen character is applied together with the new audio, in the same undo transaction.
+            var character = SelectedLipSyncChoice.Value;
+            var lipSyncPreset = character?.Preset;
+            if (lipSyncPreset == null && character?.Id is { } id)
+                lipSyncPreset = PsdLipSyncPresets.Capture(LoadTemplates(), id);
+            var lipSyncTarget = character?.Target;
+            bool createNew = CreateNewLipSyncCharacter && lipSyncPreset != null;
+            Action? updateLipSync = lipSyncTarget != null || lipSyncPreset != null
+                ? () =>
+                {
+                    if (lipSyncTarget != null) PsdLipSync.Connect(_controller, lipSyncTarget);
+                    else PsdLipSyncPresets.Connect(scene, [(_controller, lipSyncPreset!)],
+                        VoicePlacement.AutoAdjustsDuration(_editorConfig), createNew);
+                }
+                : null;
             await VoiceRegenerationService.RegenerateAsync(_controller, request, CopyCurrentQuery(),
                 () =>
                 {
-                    var (_, scene) = GetEditableTarget();
-                    return (scene, _history!);
-                }, cancellation.Token);
+                    var (_, current) = GetEditableTarget();
+                    return (current, _history!);
+                }, cancellation.Token, updateLipSync: updateLipSync);
+            // Creating happens once; the next regeneration reuses the character it made.
+            if (createNew) CreateNewLipSyncCharacter = false;
             Message.Value = "音声を再生成しました。";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
