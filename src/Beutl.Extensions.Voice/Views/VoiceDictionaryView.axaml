@@ -12,6 +12,11 @@
         <Thickness x:Key="ToolTabBarPadding">8,2,4,2</Thickness>
     </UserControl.Resources>
     <UserControl.Styles>
+        <!-- 横スクロールバーがアクセントバーのラベルに重ならないよう、専用の行に置く -->
+        <Style Selector="ScrollViewer.accentScroll /template/ ScrollContentPresenter#PART_ContentPresenter">
+            <Setter Property="Grid.RowSpan" Value="1" />
+            <Setter Property="Grid.ColumnSpan" Value="1" />
+        </Style>
         <Style Selector="Grid.dictionaryFields > StackPanel.surface">
             <Setter Property="Margin" Value="0,0,4,0" />
         </Style>
@@ -174,7 +179,8 @@
                                                 <icons:FluentIcon Icon="Dismiss" FontSize="14" />
                                             </Button>
                                         </Grid>
-                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                        <ScrollViewer Classes="accentScroll"
+                                                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                                                       IsVisible="{Binding Pronunciation.Value, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                             <views:AccentPhrasePanel x:Name="DictionaryAccentPanel" ShowPitch="False"
                                                                     AccentPhrases="{Binding AccentPhrases.Value}" AccentChanged="DictionaryAccentChanged"
