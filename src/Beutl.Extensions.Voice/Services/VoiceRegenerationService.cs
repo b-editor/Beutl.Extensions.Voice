@@ -93,6 +93,8 @@ internal static class VoiceRegenerationService
                 sound.Source.Value = nextSource;
                 element.Name.Value = VoiceElementFactory.Name(request.Text);
                 element.Length.Value = length;
+                // Switch characters before extending, so the previous link keeps its range and the new one grows.
+                updateLipSync?.Invoke();
                 ExtendCharacter(scene, controller, element.Range, autoAdjustDuration);
                 var contentEnd = captionEnd is { } end && end > element.Range.End ? end : element.Range.End;
                 if (autoAdjustDuration && scene.Start.Value + scene.Duration.Value < contentEnd)
@@ -101,7 +103,6 @@ internal static class VoiceRegenerationService
                 if (replacePreset) controller.AppliedPreset.Value = preset;
                 controller.Generation.Value = request with { Settings = output.Settings, AudioQueryJson = output.Json };
                 controller.Draft.Value = controller.Generation.Value;
-                updateLipSync?.Invoke();
             }, "音声を再生成", cancellationToken: cancellationToken);
             committed = true;
         }

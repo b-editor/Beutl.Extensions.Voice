@@ -633,6 +633,45 @@ public partial class PsdLipSyncTests
     }
 
     [AvaloniaTest]
+    public async Task Regeneration_switches_the_character_without_extending_the_previous_link()
+    {
+        using var server = new HttpVoiceEngineTests.EngineServer();
+        using var editor = Editor();
+        var old = Character(editor.Scene);
+        var next = Character(editor.Scene, 3);
+        string nextPath = Path.Combine(_directory, "next.psd");
+        File.Copy(next.Source.Value!.Uri.LocalPath, nextPath);
+        next.Source.Value = new TachieFileSource(new Uri(nextPath));
+        var nextTemplate = SavedTemplate(next, "次の立ち絵");
+        using var observer = new CoreObjectOperationObserver(null, editor.Scene, editor.Sequence);
+        using var subscription = editor.History.Subscribe(observer);
+        using var tab = new TtsTabViewModel(new(), editor);
+        Assert.That(await tab.SaveConnection("Test", server.Url), Is.True, tab.ConnectionMessage.Value);
+        tab.SelectedVoice.Value = tab.Voice.Value.Single();
+        tab.Text.Value = "読み上げ";
+        await tab.Generate();
+        var controller = editor.Scene.EnumerateAllChildren<TtsController>().Single();
+        var speech = controller.FindHierarchicalParent<Element>()!;
+        var oldElement = old.FindHierarchicalParent<Element>()!;
+        PsdLipSync.Connect(controller, old, extendToSpeech: true);
+        oldElement.Length.Value = At(0.05);
+        speech.Start.Value = At(0);
+        speech.Length.Value = At(0.05);
+        using var model = TtsControllerTests.CreateModel(editor, controller, () => [nextTemplate]);
+        model.SelectedLipSyncChoice.Value = model.LipSyncChoices.Value.Single(x => x.Id == nextTemplate.Id);
+        model.CreateNewLipSyncCharacter = true;
+
+        await model.Regenerate();
+
+        Assert.That(model.Message.Value, Is.EqualTo("音声を再生成しました。"), model.Message.Value);
+        Assert.That(oldElement.Range.End, Is.EqualTo(At(0.05)), "The previous character keeps its range.");
+        Assert.That(old.LipSyncAudio.Expression, Is.Null);
+        var added = PsdLipSync.Targets(editor.Scene).Single(x => x != old && x != next);
+        Assert.That(controller.LipSyncGroupId.Value, Is.EqualTo(PsdLipSync.GroupOf(added)));
+        Assert.That(added.FindHierarchicalParent<Element>()!.Range, Is.EqualTo(speech.Range));
+    }
+
+    [AvaloniaTest]
     public async Task Regeneration_after_disconnect_leaves_the_speech_unlinked()
     {
         using var server = new HttpVoiceEngineTests.EngineServer();
