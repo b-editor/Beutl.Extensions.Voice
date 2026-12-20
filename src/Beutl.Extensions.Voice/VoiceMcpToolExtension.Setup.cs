@@ -138,7 +138,7 @@ public sealed partial class VoiceMcpToolExtension
             state = status.State, status.IsInstalled, status.IsLoaded,
             status.Progress, status.IsIndeterminate, status.Status, status.Error,
             note = status.State == "installing"
-                ? "インストールはバックグラウンドで続きます。voice_list_enginesのcoreInstallで進捗を確認してください。"
+                ? Listed("インストールはバックグラウンドで続きます。voice_list_enginesのcoreInstallで進捗を確認してください。")
                 : null
         });
     }

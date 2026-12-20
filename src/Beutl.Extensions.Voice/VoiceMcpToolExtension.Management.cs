@@ -64,7 +64,7 @@ public sealed partial class VoiceMcpToolExtension
             {
                 lipSync = request.LipSyncTargetId is { } targetId
                     ? PsdLipSyncPresets.Capture(PsdLipSync.Targets(scene).FirstOrDefault(item => item.Id.Value == targetId)
-                        ?? throw new ArgumentException($"Lip sync target '{targetId}' was not found. Call voice_set_lip_sync to list targets."))
+                        ?? throw new ArgumentException(Listed($"Lip sync target '{targetId}' was not found. Call voice_set_lip_sync to list targets.")))
                     : null;
             }
             if (call.Arguments.TryGetProperty("subtitleElementId", out _))

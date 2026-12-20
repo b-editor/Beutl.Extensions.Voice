@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Beutl.Configuration;
 using Beutl.Editor;
 using Beutl.Editor.Services;
@@ -74,6 +75,14 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
         }
     }
 
+    private const string ListedPrefix = "Beutl.Extensions.Voice.";
+
+    // Beutl lists each tool under its package ID. Texts that an agent reads must name the tools as they are listed.
+    internal static string Listed(string text) => BareToolName().Replace(text, ListedPrefix + "$&");
+
+    [GeneratedRegex(@"(?<![\w.])voice_[a-z]+(?:_[a-z]+)*")]
+    private static partial Regex BareToolName();
+
     private const string NoEditorMessage =
         "This tool works on a scene, and there is no Beutl editor here (the installed MCP server has none). Call it through a running Beutl editor by passing its instanceId.";
 
@@ -116,7 +125,7 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
         else
         {
             var registered = VoiceEngineStore.Load().FirstOrDefault(connection => connection.Id == engineId)
-                ?? throw new InvalidOperationException($"Voice engine '{engineId}' is not registered. Call voice_list_engines.");
+                ?? throw new InvalidOperationException(Listed($"Voice engine '{engineId}' is not registered. Call voice_list_engines."));
             // AquesTalkPlayer's voices are its presets, read from the app's settings.
             engine = await VoiceSynthesisService.DiscoverAsync(registered, cancellationToken);
         }

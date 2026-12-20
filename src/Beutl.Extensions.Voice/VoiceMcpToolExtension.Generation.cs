@@ -19,7 +19,7 @@ public sealed partial class VoiceMcpToolExtension
             throw new ArgumentException("Supply exactly one of presetId or voice.");
         var preset = request.PresetId is { } id
             ? VoicePresetStore.Load(VoicePresetStore.GlobalPath).FirstOrDefault(item => item.Id == id)
-                ?? throw new ArgumentException($"Voice preset '{id}' was not found. Call voice_list_presets.")
+                ?? throw new ArgumentException(Listed($"Voice preset '{id}' was not found. Call voice_list_presets."))
             : null;
         if (request.Voice != null) ValidateVoice(request.Voice, arguments.GetProperty("voice"));
         return (preset?.Settings ?? request.Voice!.WithSupportedTuning(), preset);
@@ -28,7 +28,7 @@ public sealed partial class VoiceMcpToolExtension
     private static void ValidateVoice(VoiceSettings settings, JsonElement voice)
     {
         if (string.IsNullOrWhiteSpace(settings.SpeakerUuid) || !voice.TryGetProperty("styleId", out _))
-            throw new ArgumentException("voice requires speakerUuid and styleId. Call voice_list_voices.");
+            throw new ArgumentException(Listed("voice requires speakerUuid and styleId. Call voice_list_voices."));
     }
 
     private static AudioQueryModel? GetAnalysisQuery(VoiceAnalysis? analysis, string text, VoiceSettings settings)
@@ -36,7 +36,7 @@ public sealed partial class VoiceMcpToolExtension
         if (analysis == null) return null;
         if (analysis.Settings == null || analysis.AudioQuery == null || analysis.Text != text
             || !analysis.Settings.UsesSameVoice(settings))
-            throw new ArgumentException("The analysis must match the requested text, engine, speaker and style. Call voice_analyze for the new text or voice.");
+            throw new ArgumentException(Listed("The analysis must match the requested text, engine, speaker and style. Call voice_analyze for the new text or voice."));
         return analysis.AudioQuery;
     }
 
@@ -89,7 +89,7 @@ public sealed partial class VoiceMcpToolExtension
             if (request.SpeakerPresets == null || !request.SpeakerPresets.TryGetValue(line.Speaker, out var id))
                 throw new ArgumentException($"Assign a preset to speaker '{line.Speaker}' in speakerPresets.");
             if (!presets.TryGetValue(id, out var preset))
-                throw new ArgumentException($"Voice preset '{id}' was not found. Call voice_list_presets.");
+                throw new ArgumentException(Listed($"Voice preset '{id}' was not found. Call voice_list_presets."));
             return new VoiceScriptLine(line.Text, line.Speaker, preset);
         }).ToArray();
         var elements = await VoiceScriptService.GenerateAsync(scene, history, decoders, lines, start, request.GapSeconds,
