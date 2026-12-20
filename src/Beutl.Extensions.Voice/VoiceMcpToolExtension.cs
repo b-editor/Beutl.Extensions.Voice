@@ -23,6 +23,9 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
     public override string Name => "Voice MCP Tools";
     public override string DisplayName => "テキスト読み上げ MCP ツール";
 
+    public override string? Capabilities =>
+        "Synthesizes speech with VOICEVOX-compatible engines and AquesTalkPlayer, adds it to the open scene with lip sync and subtitles, and edits engine user dictionaries. Tools are listed as Beutl.Extensions.Voice.voice_*; adding speech to a scene needs a running editor (pass instanceId).";
+
     public override IReadOnlyList<McpToolDefinition> Tools { get; } = CreateTools();
 
     public override async ValueTask<McpToolResult> InvokeAsync(McpToolCall call, CancellationToken cancellationToken)
@@ -30,6 +33,9 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // The installed MCP server has no editor; only the editor's endpoint (instanceId) can change a scene.
+            if (call.EditorContext == null && s_sceneTools.Contains(call.Name))
+                return McpToolResult.Error(NoEditorMessage);
             return call.Name switch
             {
                 "voice_list_engines" => ListEngines(),
@@ -67,6 +73,12 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
             return McpToolResult.Error(ex.Message);
         }
     }
+
+    private const string NoEditorMessage =
+        "This tool works on a scene, and there is no Beutl editor here (the installed MCP server has none). Call it through a running Beutl editor by passing its instanceId.";
+
+    private static readonly HashSet<string> s_sceneTools =
+        ["voice_generate", "voice_regenerate", "voice_generate_script", "voice_set_lip_sync"];
 
     private static McpToolResult ListEngines()
     {
@@ -187,8 +199,9 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
     private static (Scene Scene, HistoryManager History) GetEditor(IEditorContext? editor, Scene? expected = null)
     {
         // Closing a tab disposes its services while synthesis is awaiting the engine.
-        var scene = editor?.GetService<Scene>();
-        var history = editor?.GetService<HistoryManager>();
+        if (editor == null) throw new InvalidOperationException(NoEditorMessage);
+        var scene = editor.GetService<Scene>();
+        var history = editor.GetService<HistoryManager>();
         if (scene == null || history == null || expected != null && scene != expected)
             throw new InvalidOperationException("Open a scene in Beutl and keep its editor open until speech generation completes.");
         return (scene, history);

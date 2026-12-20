@@ -63,6 +63,22 @@ public partial class VoiceMcpToolTests
     }
 
     [Test]
+    public async Task Scene_tools_report_a_missing_editor_instead_of_throwing()
+    {
+        foreach (var name in new[] { "voice_generate", "voice_regenerate", "voice_generate_script", "voice_set_lip_sync", "voice_save_preset" })
+        {
+            object arguments = name == "voice_save_preset"
+                ? new { name = "p", elementId = Guid.NewGuid() }
+                : new { text = "a", voice = new { speakerUuid = "s", styleId = 1 }, elementId = Guid.NewGuid() };
+            var result = await Invoke(name, arguments);
+            Assert.That(result.IsError, Is.True, name);
+            Assert.That(string.Join("\n", result.Content.OfType<McpTextContent>().Select(x => x.Text)), Does.Contain("instanceId"), name);
+        }
+        Assert.That(_extension.Capabilities, Is.Not.Null.And.Length.LessThanOrEqualTo(300));
+        Assert.That((await Invoke("voice_list_presets", new { })).IsError, Is.False);
+    }
+
+    [Test]
     public void Definitions_are_stable_and_describe_discovery_and_generation()
     {
         Assert.That(_extension.Tools, Is.SameAs(_extension.Tools));
