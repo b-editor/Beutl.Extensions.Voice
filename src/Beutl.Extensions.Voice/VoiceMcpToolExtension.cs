@@ -125,7 +125,7 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
         else
         {
             var registered = VoiceEngineStore.Load().FirstOrDefault(connection => connection.Id == engineId)
-                ?? throw new InvalidOperationException(Listed($"Voice engine '{engineId}' is not registered. Call voice_list_engines."));
+                ?? throw new InvalidOperationException($"Voice engine '{engineId}' is not registered. {Listed("Call voice_list_engines.")}");
             // AquesTalkPlayer's voices are its presets, read from the app's settings.
             engine = await VoiceSynthesisService.DiscoverAsync(registered, cancellationToken);
         }

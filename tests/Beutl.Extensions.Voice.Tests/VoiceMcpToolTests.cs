@@ -81,7 +81,16 @@ public partial class VoiceMcpToolTests
     [Test]
     public async Task Texts_name_tools_as_they_are_listed()
     {
-        string[] declared = [.. _extension.Tools.Select(tool => tool.Name)];
+        string[] declared =
+        [
+            "voice_list_engines", "voice_discover_engines", "voice_list_voices",
+            "voice_list_presets", "voice_generate", "voice_regenerate",
+            "voice_generate_script", "voice_save_preset", "voice_analyze",
+            "voice_setup_engine", "voice_install_core", "voice_cancel_core_install",
+            "voice_register_engine", "voice_set_lip_sync", "voice_list_dictionary_words",
+            "voice_save_dictionary_word", "voice_delete_dictionary_word", "voice_export_dictionary",
+            "voice_import_dictionary",
+        ];
         var bare = new System.Text.RegularExpressions.Regex(@"(?<![\w.])voice_[a-z]+(?:_[a-z]+)*");
         var listed = new System.Text.RegularExpressions.Regex(@"Beutl\.Extensions\.Voice\.(voice_[a-z]+(?:_[a-z]+)*)");
         int mentions = 0;
@@ -100,11 +109,11 @@ public partial class VoiceMcpToolTests
         Assert.That(mentions, Is.GreaterThan(10));
         Assert.That(_extension.Tools.Select(tool => tool.Name), Is.EqualTo(declared));
 
-        var missing = await Invoke("voice_list_voices", new { engineId = "nope" });
+        var missing = await Invoke("voice_list_voices", new { engineId = "voice_missing" });
         Assert.That(missing.IsError, Is.True);
         string error = string.Join("\n", missing.Content.OfType<McpTextContent>().Select(x => x.Text));
+        Assert.That(error, Does.Contain("'voice_missing'"));
         Assert.That(error, Does.Contain("Call Beutl.Extensions.Voice.voice_list_engines."));
-        Assert.That(bare.Matches(error), Is.Empty);
         Assert.That(VoiceMcpToolExtension.Listed("voice_a and Beutl.Extensions.Voice.voice_b"),
             Is.EqualTo("Beutl.Extensions.Voice.voice_a and Beutl.Extensions.Voice.voice_b"));
     }

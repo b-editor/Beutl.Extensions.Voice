@@ -13,7 +13,7 @@ public sealed partial class VoiceMcpToolExtension
         if (id == null || id == VoiceSettings.CoreEngineId) return VoiceEngineConnection.Core;
         // Dictionary endpoints do not depend on speaker discovery; retain the registered identity and capabilities.
         return VoiceEngineStore.Load().FirstOrDefault(item => item.Id == id)
-            ?? throw new ArgumentException(Listed($"Voice engine '{id}' is not registered. Call voice_list_engines."));
+            ?? throw new ArgumentException($"Voice engine '{id}' is not registered. {Listed("Call voice_list_engines.")}");
     }
 
     private static DictionaryWordType[] DictionaryWordTypes(VoiceEngineConnection engine) =>
@@ -61,7 +61,7 @@ public sealed partial class VoiceMcpToolExtension
         string typeId = request.WordType ?? original?.WordType?.Id
             ?? (original == null ? "PROPER_NOUN" : throw new ArgumentException("Specify wordType for this word."));
         var type = DictionaryWordTypes(engine).FirstOrDefault(item => item.Id == typeId)
-            ?? throw new ArgumentException(Listed($"Word type '{typeId}' is not supported by this engine. Call voice_list_dictionary_words for supported types."));
+            ?? throw new ArgumentException($"Word type '{typeId}' is not supported by this engine. {Listed("Call voice_list_dictionary_words for supported types.")}");
         return VoiceDictionaryWord.Create(original?.Id ?? Guid.NewGuid(), phrases, type,
             request.Priority ?? original?.Priority ?? 5, VoiceDictionaryService.IsAivis(engine), original?.Data);
     }
