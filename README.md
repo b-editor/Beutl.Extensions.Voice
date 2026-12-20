@@ -357,6 +357,9 @@ Beutl 2.0.0-preview.11 以降のライブMCPに、次の19ツールを追加し�
 BeutlのMCPを有効にし、この拡張機能を読み込むと、接続済みのAIエージェントから利用できます。
 インストール済みの外部エンジンの検索・起動・登録と、内蔵CoreのインストールもMCPから行えます。外部エンジンが未インストールの場合、`voice_discover_engines` は公式配布ページを `downloadUrl` として返します。エージェントはブラウザ等で取得・導入したうえで、`voice_setup_engine` の `applicationPath` に場所を指定できます。
 
+Beutl 2.0.0-preview.22 以降、エージェントに表示されるツール名は `Beutl.Extensions.Voice.voice_generate` のようにパッケージIDが前に付きます。以下の表と手順では、前置きを省いた `voice_generate` の形で書いています。
+インストール済みのMCPサーバー（エディターを起動していない状態）でも、エンジンの検索・登録・Coreのインストール・辞書・プリセットのツールを使えます。シーンに音声を追加するツール（`voice_generate`・`voice_regenerate`・`voice_generate_script`・`voice_set_lip_sync`）は、起動中のBeutlのエディターが必要です。`instanceId` を指定して呼び出してください。エディターがないとエラーを返します。
+
 | ツール | 用途 |
 | --- | --- |
 | `voice_list_engines` | 内蔵Coreの状態と登録済みエンジン（AquesTalkPlayerを含む）のID・種類・接続先・機能を取得。外部エンジンへの接続は行いません。Coreのインストール進捗も返します。 |

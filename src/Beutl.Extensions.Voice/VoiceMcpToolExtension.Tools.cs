@@ -32,7 +32,18 @@ public sealed partial class VoiceMcpToolExtension
         },"required":["speakerUuid","styleId"],"additionalProperties":false}
         """;
 
-    private static IReadOnlyList<McpToolDefinition> CreateTools() => Array.AsReadOnly<McpToolDefinition>(
+    private static IReadOnlyList<McpToolDefinition> CreateTools() => Array.AsReadOnly(CreateDeclaredTools().Select(WithListedNames).ToArray());
+
+    // The declared names stay as the handler dispatches them; only the texts an agent reads name tools as they are listed.
+    private static McpToolDefinition WithListedNames(McpToolDefinition tool) =>
+        new(tool.Name, Listed(tool.Description), JsonDocument.Parse(Listed(tool.InputSchema.GetRawText())).RootElement)
+        {
+            Title = tool.Title,
+            ReadOnlyHint = tool.ReadOnlyHint, DestructiveHint = tool.DestructiveHint,
+            IdempotentHint = tool.IdempotentHint, OpenWorldHint = tool.OpenWorldHint
+        };
+
+    private static McpToolDefinition[] CreateDeclaredTools() =>
     [
         new("voice_list_engines", "Lists VOICEVOX Core, registered HTTP voice engines and a registered AquesTalkPlayer without connecting to them. Also reports VOICEVOX Core installation progress in coreInstall.")
         {
@@ -172,7 +183,7 @@ public sealed partial class VoiceMcpToolExtension
         {
             ReadOnlyHint = false, DestructiveHint = true, IdempotentHint = true, OpenWorldHint = true
         }
-    ]);
+    ];
 
     private static JsonElement Input(string properties, string[] required, bool voice = false, bool analysis = false)
     {
