@@ -22,7 +22,9 @@ public class SimpleWavePlayer : IDisposable
         WaveData = waveData;
         Stream = new MemoryStream(waveData);
         Reader = new WaveFileReader(Stream);
-        Resampler = new WdlResamplingSampleProvider(Reader.ToSampleProvider().ToStereo(), Reader.WaveFormat.SampleRate);
+        // The rate does not change. Linear passes the samples through as they are; the default filters them.
+        Resampler = new WdlResamplingSampleProvider(Reader.ToSampleProvider().ToStereo(), Reader.WaveFormat.SampleRate,
+            WdlResamplerQuality.Linear);
     }
 
     public byte[] WaveData { get; }
