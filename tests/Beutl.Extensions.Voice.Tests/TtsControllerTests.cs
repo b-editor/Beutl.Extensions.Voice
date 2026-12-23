@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Avalonia;
@@ -417,7 +418,13 @@ public class TtsControllerTests
     {
         public PropertyEditorExtension Extension => PropertyEditorExtension.Instance;
         public IObservable<string> EditValue => controller.Text.GetObservable();
-        public string PreviewEdit(string value) => controller.Text.Value = value;
+        public string PreviewEdit(string value, ValueEditRequest request) => controller.Text.Value = value;
+        public bool TryGetFocusedEditValue([MaybeNullWhen(false)] out string value)
+        {
+            value = null;
+            return false;
+        }
+        public string GetIncrementValue(string shown) => shown;
         public void ConfirmEdit(string oldValue, string newValue) => controller.Text.Value = newValue;
         public void Accept(IPropertyEditorContextVisitor visitor)
         {
