@@ -261,7 +261,7 @@ internal static class VoiceDictionaryService
             query = await Task.Run(() =>
             {
                 if (!loader.EnsureVoiceModelLoaded(checked((uint)settings.StyleId))) throw new InvalidOperationException("音声モデルを読み込めませんでした。");
-                Check(loader.Synthesizer!.CreateAudioQueryFromKana(kana, checked((uint)settings.StyleId), out string? json));
+                Check(loader.RequireSynthesizer().CreateAudioQueryFromKana(kana, checked((uint)settings.StyleId), out string? json));
                 return JsonSerializer.Deserialize<AudioQueryModel>(json!)!;
             }, cancellationToken);
         }

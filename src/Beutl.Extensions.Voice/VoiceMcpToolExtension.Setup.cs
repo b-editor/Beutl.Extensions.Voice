@@ -3,6 +3,7 @@ using Beutl.Extensibility;
 using Beutl.Extensions.Voice.Models;
 using Beutl.Extensions.Voice.Services;
 using Beutl.Extensions.Voice.ViewModels;
+using Beutl.RuntimeComponents;
 using Microsoft.Extensions.Logging;
 
 namespace Beutl.Extensions.Voice;
@@ -131,8 +132,16 @@ public sealed partial class VoiceMcpToolExtension
 
     private static McpToolResult InstallCore(JsonElement arguments)
     {
+        if (VoiceVoxComponentExtension.Installer is not { } installer)
+            throw new InvalidOperationException("VOICEVOX Coreをインストールする拡張機能が読み込まれていません。");
         bool force = arguments.TryGetProperty("force", out var value) && value.GetBoolean();
-        var status = CoreInstallService.Start(force);
+        var installation = installer.InstallAsync(reinstall: force, CancellationToken.None);
+        if (installation is { IsCompletedSuccessfully: true, Result.Failure: { } failure })
+            throw new InvalidOperationException(failure.Message);
+        var status = CoreInstallStatus.Describe(installer);
+        // One that has just begun does not say so yet.
+        if (!installation.IsCompleted && status.State != "installing")
+            status = new("installing", status.IsInstalled, status.IsLoaded, 0, true, "準備中", "");
         return Json(new
         {
             state = status.State, status.IsInstalled, status.IsLoaded,
@@ -145,7 +154,11 @@ public sealed partial class VoiceMcpToolExtension
 
     private static McpToolResult CancelCoreInstall()
     {
-        var (cancelled, status) = CoreInstallService.Cancel();
+        var installer = VoiceVoxComponentExtension.Installer;
+        bool cancelled = CoreInstallStatus.Describe(installer).State == "installing";
+        // Also one that has just begun and does not say so yet.
+        installer?.Cancel();
+        var status = CoreInstallStatus.Describe(installer);
         return Json(new
         {
             cancelled, state = status.State, status.IsInstalled, status.IsLoaded,
@@ -155,7 +168,7 @@ public sealed partial class VoiceMcpToolExtension
 
     private static object DescribeCoreInstall()
     {
-        var status = CoreInstallService.Describe();
+        var status = CoreInstallStatus.Describe(VoiceVoxComponentExtension.Installer);
         return new
         {
             state = status.State, status.IsInstalled, status.IsLoaded,
