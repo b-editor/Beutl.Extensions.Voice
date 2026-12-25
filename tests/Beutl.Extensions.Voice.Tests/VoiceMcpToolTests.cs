@@ -21,6 +21,7 @@ public partial class VoiceMcpToolTests
     private readonly VoiceMcpToolExtension _extension = new();
     private string _directory = null!;
     private string? _previousHome;
+    private CoreComponentHost _core = null!;
 
     [SetUp]
     public void SetUp()
@@ -29,11 +30,13 @@ public partial class VoiceMcpToolTests
         Directory.CreateDirectory(_directory);
         _previousHome = Environment.GetEnvironmentVariable("BEUTL_HOME");
         Environment.SetEnvironmentVariable("BEUTL_HOME", _directory);
+        _core = new CoreComponentHost();
     }
 
     [TearDown]
     public void TearDown()
     {
+        _core.Dispose();
         Environment.SetEnvironmentVariable("BEUTL_HOME", _previousHome);
         Directory.Delete(_directory, true);
     }
