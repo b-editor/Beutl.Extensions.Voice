@@ -7,7 +7,7 @@ namespace Beutl.Extensions.Voice;
 public sealed partial class VoiceMcpToolExtension
 {
     private const string VoiceSchema = """
-        {"type":"object","description":"Voice selection and optional tuning. AquesTalkPlayer applies prePhonemeLength, postPhonemeLength and aquesTalkPlayerVoice instead of the other scales.","properties":{
+        {"type":"object","description":"Voice selection and optional tuning. AquesTalkPlayer applies prePhonemeLength, postPhonemeLength and aquesTalkPlayerVoice instead of the other scales. Irodori-TTS applies speedScale, prePhonemeLength, postPhonemeLength and irodori.","properties":{
           "engineId":{"type":"string","default":"voicevox-core"},
           "speakerUuid":{"type":"string","minLength":1},
           "styleId":{"type":"integer"},
@@ -19,6 +19,11 @@ public sealed partial class VoiceMcpToolExtension
           "postPhonemeLength":{"type":"number","minimum":0,"default":0.1},
           "tempoDynamicsScale":{"type":"number","minimum":0,"description":"AivisSpeech tempo dynamics."},
           "analyzeWithVoiceVox":{"type":"boolean","default":false,"description":"AquesTalkPlayer only: speak VOICEVOX Core's analysis of the text (the edited analysis passed to voice_generate or voice_regenerate, or one made when none is) instead of the app's own reading."},
+          "irodori":{"type":"object","description":"Irodori-TTS only. Tags in the text direct the delivery locally: free-form ones in English such as [cheerful] or [soft breathy giggle], and <whisper>, <emphasis>, <soft>, <fast>, <slow>, <stress> and <forceful> with closing tags. Tags are not read aloud and are left out of subtitles.","properties":{
+            "styleCaption":{"type":"string","description":"How the whole text is spoken, in Japanese or English."},
+            "voiceCaption":{"type":"string","description":"Who speaks, in Japanese or English. Used only by voices whose acceptsVoiceCaption is true."},
+            "seed":{"type":"integer","minimum":0,"maximum":2147483647,"default":0,"description":"The same seed repeats the same speech; another seed gives another take."}
+          },"additionalProperties":false},
           "aquesTalkPlayerVoice":{"type":"object","description":"AquesTalkPlayer values in the app's units, spoken through a temporary preset. Omit to speak the preset as the app has it; voice_list_voices returns each preset's values to start from.","properties":{
             "engine":{"type":"string","enum":["AquesTalk1","AquesTalk2","AquesTalk10"]},
             "voice":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,32}$","description":"Voice type of the engine, such as f1 or F1E."},
@@ -45,15 +50,15 @@ public sealed partial class VoiceMcpToolExtension
 
     private static McpToolDefinition[] CreateDeclaredTools() =>
     [
-        new("voice_list_engines", "Lists VOICEVOX Core, registered HTTP voice engines and a registered AquesTalkPlayer without connecting to them. Also reports VOICEVOX Core installation progress in coreInstall.")
+        new("voice_list_engines", "Lists VOICEVOX Core and the registered engines (HTTP engines, AquesTalkPlayer, Irodori-TTS and Chibi-TTS) without connecting to them. Also reports VOICEVOX Core installation progress in coreInstall.")
         {
             ReadOnlyHint = true, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = false
         },
-        new("voice_discover_engines", "Finds installed VOICEVOX, AivisSpeech, SHAREVOX and AquesTalkPlayer applications and reports whether they are running and registered, their application paths, download URLs and VOICEVOX Core installation state. It changes nothing itself. When an app is missing, downloadUrl is its official download page; an agent may obtain and install the app with its own tools, then call voice_setup_engine with applicationPath.")
+        new("voice_discover_engines", "Finds installed VOICEVOX, AivisSpeech, SHAREVOX and AquesTalkPlayer applications and reports whether they are running and registered, their application paths, download URLs and VOICEVOX Core installation state. It changes nothing itself. When an app is missing, downloadUrl is its official download page; an agent may obtain and install the app with its own tools, then call voice_setup_engine with applicationPath. Also reports Irodori-TTS and Chibi-TTS, which need no application: voice_setup_engine downloads their files (downloadMegabytes), and downloadProgress tells how far a download is.")
         {
             ReadOnlyHint = true, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = true
         },
-        new("voice_list_voices", "Lists live speakers, speech styles and capabilities. AquesTalkPlayer lists each of its presets as a speaker with styleId 0 and the preset's aquesTalkPlayerVoice. Does not install or start engines.", Input("""
+        new("voice_list_voices", "Lists live speakers, speech styles and capabilities. AquesTalkPlayer lists each of its presets as a speaker with styleId 0 and the preset's aquesTalkPlayerVoice. Irodori-TTS lists the user's reference recordings and a voice without one. Does not install or start engines.", Input("""
             {"engineId":{"type":"string","default":"voicevox-core","description":"ID from voice_list_engines."}}
             """, []))
         {
@@ -104,14 +109,14 @@ public sealed partial class VoiceMcpToolExtension
         {
             ReadOnlyHint = false, DestructiveHint = true, IdempotentHint = false, OpenWorldHint = false
         },
-        new("voice_analyze", "Analyzes text into an AudioQuery without generating audio or editing the scene. Supply exactly one of presetId or voice. Returns analysis with text, voice settings and audioQuery; edit accent_phrases/moras/pitch and pass analysis to voice_generate or voice_regenerate. Keep the text and voice IDs associated with the query. For AquesTalkPlayer, VOICEVOX Core analyzes the text without pitches or lengths, and only accent positions, accent phrase boundaries, pauses, readings and interrogatives reach the app (as phonetic symbols), when the voice sets analyzeWithVoiceVox; otherwise AquesTalkPlayer reads the text itself.", Input("""
+        new("voice_analyze", "Analyzes text into an AudioQuery without generating audio or editing the scene. Supply exactly one of presetId or voice. Returns analysis with text, voice settings and audioQuery; edit accent_phrases/moras/pitch and pass analysis to voice_generate or voice_regenerate. Keep the text and voice IDs associated with the query. For AquesTalkPlayer, VOICEVOX Core analyzes the text without pitches or lengths, and only accent positions, accent phrase boundaries, pauses, readings and interrogatives reach the app (as phonetic symbols), when the voice sets analyzeWithVoiceVox; otherwise AquesTalkPlayer reads the text itself. Chibi-TTS also takes readings, accent positions and pauses without pitches or lengths; keep the other fields of its accent phrases. Irodori-TTS has no analysis.", Input("""
             {"text":{"type":"string","minLength":1},"presetId":{"type":"string","format":"uuid"}}
             """, ["text"], voice: true))
         {
             ReadOnlyHint = true, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = true
         },
-        new("voice_setup_engine", "Finds an installed local engine, starts its application when it is not running, waits up to 60 seconds for its HTTP API, and registers it globally. Supports voicevox, aivisspeech, sharevox and aquestalkplayer. AquesTalkPlayer only has its presets read and is not started. Supply applicationPath when the app is not in a standard location; accepted layouts are an app bundle, the app executable, or a standalone engine run file beside a valid engine_manifest.json. This tool does not download third-party applications itself: obtain a missing app from the downloadUrl returned by voice_discover_engines, then pass its applicationPath. Returns the engineId for voice_list_voices. Repeat calls refresh the registration.", Input("""
-            {"engineKey":{"type":"string","enum":["voicevox","aivisspeech","sharevox","aquestalkplayer"]},
+        new("voice_setup_engine", "Finds an installed local engine, starts its application when it is not running, waits up to 60 seconds for its HTTP API, and registers it globally. Supports voicevox, aivisspeech, sharevox, aquestalkplayer, irodori-tts and chibi-tts. AquesTalkPlayer only has its presets read and is not started. irodori-tts and chibi-tts need no application: what they lack is downloaded from GitHub and Hugging Face, about 1.8 GB for irodori-tts, so ask the user first, and 17 MB for chibi-tts. A download that takes long goes on in the background and is returned as state downloading; call again to finish. Supply applicationPath when the app is not in a standard location; accepted layouts are an app bundle, the app executable, or a standalone engine run file beside a valid engine_manifest.json. This tool does not download third-party applications itself: obtain a missing app from the downloadUrl returned by voice_discover_engines, then pass its applicationPath. Returns the engineId for voice_list_voices. Repeat calls refresh the registration.", Input("""
+            {"engineKey":{"type":"string","enum":["voicevox","aivisspeech","sharevox","aquestalkplayer","irodori-tts","chibi-tts"]},
              "applicationPath":{"type":"string","description":"The app, its executable, or a folder that contains either."},
              "launch":{"type":"boolean","default":true,"description":"Start the application when it is not running. false only registers an already running engine or AquesTalkPlayer."}}
             """, ["engineKey"]))
@@ -128,7 +133,7 @@ public sealed partial class VoiceMcpToolExtension
         {
             ReadOnlyHint = false, DestructiveHint = false, IdempotentHint = true, OpenWorldHint = false
         },
-        new("voice_register_engine", "Connects to a VOICEVOX-compatible HTTP engine and registers it globally. Reuses an existing connection ID for the same URL, preserving its name. Returns the ID for voice_list_voices. Does not install or start the engine; no scene Undo.", Input("""
+        new("voice_register_engine", "Connects to a VOICEVOX-compatible HTTP engine or an Irodori-TTS-Server and registers it globally. Reuses an existing connection ID for the same URL, preserving its name and API key. A server that asks for an API key is registered by the user, in the voice tab. Returns the ID for voice_list_voices. Does not install or start the engine; no scene Undo.", Input("""
             {"url":{"type":"string"},"name":{"type":"string"}}
             """, ["url"]))
         {

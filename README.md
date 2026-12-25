@@ -2,6 +2,7 @@
 
 Beutlにテキスト読み上げ機能を追加する拡張機能です。
 内蔵の VOICEVOX Core と、外部の VOICEVOX 互換 HTTP エンジン、インストール済みの [AquesTalkPlayer](#aquestalkplayer-を使う) を使用できます。
+文章で声や話し方を指定できる [Irodori-TTS](#irodori-tts-を使う) と、約17 MBのモデルだけで動く [Chibi-TTS](#chibi-tts-を使う) にも対応しています。
 Beutlのブラウザタブで[ゆっくり音声サイト](#ゆっくり音声サイトから取り込む)からダウンロードした音声も、立ち絵・字幕付きで追加できます。
 
 ![台本・立ち絵・字幕・タイムラインを表示したBeutlの編集画面](docs/screenshots/editor-overview.png)
@@ -13,7 +14,7 @@ Beutlのブラウザタブで[ゆっくり音声サイト](#ゆっくり音声�
 | 読み上げ | テキストの入力、声の調整、試聴、音声の追加、プリセットの管理 |
 | 台本 | 複数のセリフの読み込み、話者へのプリセットの割り当て、一括生成・配置 |
 | 辞書 | 単語の読み・アクセントの登録、試聴、辞書の入出力 |
-| 設定 | インストール済みの外部エンジン・AquesTalkPlayerの検索・登録、AquesTalkのリサンプリング、ゆっくり音声サイトの声の割り当て |
+| 設定 | インストール済みの外部エンジン・AquesTalkPlayerの検索・登録、Irodori-TTS・Chibi-TTSのダウンロード、AquesTalkのリサンプリング、ゆっくり音声サイトの声の割り当て |
 
 読み上げと台本の入力は、画面を切り替えても保持されます。
 初めて使う場合は、[エンジンを設定](#エンジンの設定)してから[音声を作成](#新しい音声を作成する)してください。
@@ -75,7 +76,9 @@ VOICEVOX・AivisSpeech・SHAREVOXをインストール済みの場合は、次�
 | VOICEVOX ENGINE | `http://127.0.0.1:50021` |
 | AivisSpeech Engine | `http://127.0.0.1:10101` |
 | SHAREVOX ENGINE | `http://127.0.0.1:50025` |
+| Irodori-TTS-Server | `http://127.0.0.1:8088` |
 
+「APIキー」は、[キーを設定したIrodori-TTS-Server](#irodori-tts-server-に接続する)だけで使います。
 登録したURLはエンジンの下に表示されます。「…」から接続先の編集・削除、接続確認、話者一覧の再読み込みができます。
 
 VOICEVOX ENGINE 0.26.0 と AivisSpeech Engine 1.2.0 で、生成・再生成・台本の一括生成を確認しています。
@@ -118,6 +121,64 @@ AquesTalkPlayerの声は、VOICEVOX系のエンジンと次の点が異なりま
 
 AquesTalkPlayer for Mac 1.0.2 で、プリセットの読み込み・音声生成・一時プリセットによる値の反映・VOICEVOX Coreで解析したアクセントの反映を確認しています。
 
+### Irodori-TTS を使う
+
+[Irodori-TTS](https://github.com/Aratako/Irodori-TTS) は、声や話し方を文章で指定したり、録音した声で読み上げたりできる音声合成モデルです。
+[speech.cpp](https://github.com/nyosegawa/speech.cpp) を使い、このパソコンのGPU（ない場合はCPU）で音声を生成します。サーバーやPythonの準備は不要です。
+
+1. 「テキスト読み上げ」タブの「設定」を開き、「Irodori-TTS」の「ダウンロードして使う」を押します。GitHubからspeech.cppを、Hugging Faceからモデルをダウンロードします（合計で約1.8 GB）。画面を離れてもダウンロードは続き、「中止」を押しても次は続きから再開します。
+2. 「読み上げ」で話者を選んで試聴・追加します。ダウンロードした後は、インターネット接続は不要です。
+
+| 動作環境 | 使うGPU |
+| --- | --- |
+| Windows（x64） | Vulkan対応のGPU |
+| macOS 15以降（Appleシリコン） | 内蔵GPU |
+| Linux（x64、glibc 2.34以降） | Vulkan対応のGPU |
+
+GPUで生成できない場合は、自動でCPUに切り替えます。CPUでは生成に時間がかかります。
+生成中は約2 GBのメモリを使い、5分間使わないと自動で解放します。その後の最初の生成では、モデルを読み込み直すため少し時間がかかります。
+
+Irodori-TTSの声は、VOICEVOX系のエンジンと次の点が異なります。
+
+- **話者**：「参照音声なし」と、自分で追加した参照音声から選びます。
+- **参照音声**：「参照音声を追加…」で録音した音声や動画のファイルを選ぶと、その声で読み上げます。30秒以上の、雑音の少ない録音が適しています。先頭から120秒までを使います。
+- **話し方**：「調声」の「話し方」に、本文全体の感情や速さを日本語か英語の文章で入力します。
+- **声の説明**：「参照音声なし」では、性別・年齢・声の高さなどを文章で指定できます。同じ説明でも、本文やシードによって声は変わります。同じ声を続けて使う場合は、気に入った音声を参照音声に追加してください。
+- **タグ**：本文に `[cheerful]`・`[soft breathy giggle]` のような英語のタグや、`<whisper>…</whisper>` のようなタグを書くと、話し方を部分的に変えられます。タグは読み上げず、字幕と要素名にも表示しません。書き方は[公式のガイド](https://github.com/Aratako/Irodori-TTS/blob/main/docs/inference.md#tags)を参照してください。
+- **シード**：同じシードなら、同じ本文と設定から同じ音声を生成します。別の読み方にする場合は、シードの右のボタンで変えます。「試聴」の後に何も変えずに「追加」を押すと、試聴した音声をそのまま追加します。
+- **調声**：話速と前後無音を調整できます。音高・抑揚・音量・アクセントは調整できません。前後無音は、生成した音声の前後のノイズを含む無音を、指定の長さに置き換えます。
+- **読み**：ユーザー辞書はありません。読みを直す場合は、本文をかなで書いてください。
+
+他人の声を本人の同意なく再現しないなど、[モデルの利用上の制限](https://huggingface.co/Aratako/Irodori-TTS-v5-Small#license--ethical-restrictions)に従ってください。
+
+モデルは、Irodori-TTS-v5-SmallをDeNAが高速化した [PDD-4step](https://huggingface.co/dena-ai/Irodori-TTS-v5-Small-PDD-4step) の[8ビット版](https://huggingface.co/sakasegawa/Irodori-TTS-v5-Small-PDD-4step-GGUF)です。公式の実装とは、同じシードでも異なる音声になります。公式の実装が音声に入れる電子透かしは入りません。
+macOS（Apple M3）で、生成・参照音声・話速・同じシードでの再現を確認しています。
+
+#### Irodori-TTS-Server に接続する
+
+別のPCのGPUを使う場合や、公式の実装・標準のモデルを使う場合は、起動した [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) に接続できます。
+
+1. サーバーの説明に従って起動します。
+2. [URLを指定して登録](#urlを指定して登録する)します。サーバーに `IRODORI_API_KEY` を設定した場合は、「APIキー」に同じ値を入力します。
+
+話者は、サーバーの `voices` フォルダーに置いた参照音声のファイル名です。音声を追加した場合は、エンジン横の「…」→「接続確認・再読み込み」で一覧を更新します。
+高速版のモデル（MeanFlow）を使うサーバーでは、「声の説明」を指定できません。
+APIキーは、接続先の一覧とは別のファイルに保存し、プロジェクトやプリセットには含めません。
+
+Irodori-TTS-Server（2026年12月17日版）で、生成・再生成・台本の一括生成を確認しています。
+
+### Chibi-TTS を使う
+
+[Chibi-TTS](https://github.com/simulacra-inc/chibi-tts) は、小型の日本語音声合成モデルです。別のアプリやサーバーを使わず、Beutlの中でCPUだけを使って読み上げます。
+
+1. 「テキスト読み上げ」タブの「設定」を開き、「Chibi-TTS」の「ダウンロードして使う」を押します。Hugging Faceからモデル（約17 MB）をダウンロードします。
+2. 「読み上げ」で話者（`yamato`・`mio`）を選んで試聴・追加します。ダウンロードした後は、インターネット接続は不要です。
+
+- **調声**：話速・音高・抑揚・音量と前後無音を調整できます。
+- **読みとアクセント**：付属の読み推定モデル chibi-yomi が決めます。「アクセント」の「テキストを解析」の後に、アクセントの位置を変更できます。ピッチと長さは編集できません。
+- **辞書**：読みを間違える単語は、[ユーザー辞書](#ユーザー辞書)に登録できます。
+- **対応する言語**：日本語の文章だけを読み上げます。主な英単語はカタカナ読みにします。
+
 ## 音声の作成・編集
 
 ### 新しい音声を作成する
@@ -142,11 +203,13 @@ AquesTalkPlayer for Mac 1.0.2 で、プリセットの読み込み・音声生�
 | アクセント / ピッチ | 「テキストを解析」後、発音ごとのアクセントやピッチを編集 |
 | 感情（AivisSpeech） | スタイルの感情表現の強さ |
 | 緩急（AivisSpeech） | 話す速さの緩急 |
+| 話し方・声の説明・シード（Irodori-TTS） | 話し方と声を指定する文章、生成ごとの違いを決める番号 |
 
 AivisSpeechの「感情」「緩急」はプリセットにも保存できます。
 モーラごとの編集には対応していないため、AivisSpeechでは「アクセント / ピッチ」を表示しません。
 AquesTalkPlayerでは、AquesTalkPlayerと同じ棒読み・話速・音量・高さ・アクセント・声質・音程と、前無音・後無音を表示します。
 AquesTalkPlayerの「アクセント」は「調声」の「VOICEVOXで解析」をオンにすると表示され、アクセントの位置だけを編集できます（[詳しく](#aquestalkplayer-を使う)）。
+Chibi-TTSも、編集できるのはアクセントの位置だけです。Irodori-TTSでは「アクセント」を表示しません。
 
 | 調声 | アクセント / ピッチ |
 | --- | --- |
@@ -201,7 +264,7 @@ AquesTalkPlayerの「アクセント」は「調声」の「VOICEVOXで解析」
 
 「辞書」タブで編集するエンジンを選び、単語の読みやアクセントを登録できます。
 辞書画面のエンジン・試聴用の声は、読み上げ画面の選択から独立しています。
-AquesTalkPlayerの辞書は、AquesTalkPlayerのユーザ辞書設定で編集します。
+AquesTalkPlayerの辞書は、AquesTalkPlayerのユーザ辞書設定で編集します。Irodori-TTSにはユーザー辞書がありません。
 
 1. 一覧の「追加」、または登録済みの単語を選ぶと編集画面が開きます。表記と読み（全角カタカナ）を入力します。
 2. 読み上げタブと同じモーラのバーをクリックするか、数値でアクセント位置を設定します。`0` は平板型で、それ以外は音が下がる直前のモーラの位置です。品詞と優先度は「詳細」で設定します。優先度は0〜10で、数字が大きいほど解析に使われやすくなります。
@@ -209,6 +272,7 @@ AquesTalkPlayerの辞書は、AquesTalkPlayerのユーザ辞書設定で編集�
 4. 「保存」で辞書に反映して一覧に戻ります。上部の矢印でも一覧へ戻れます。未保存の変更がある場合は保存・破棄を選べます。削除は一覧の各単語のボタンから行い、確認後に反映されます。
 
 辞書はエンジンごとに保存され、プロジェクト共通で使います。内蔵 Core の辞書は Core の再インストール後も残ります。
+Chibi-TTSでは単語の表記・読み・アクセントだけを使い、品詞と優先度は読みに影響しません。
 外部エンジンの辞書を編集すると、そのエンジンを利用するVOICEVOXやAivisSpeechなどのアプリにも変更が反映されます。
 外部アプリで辞書を変更した場合は「…」→「再読み込み」で最新の一覧を取得してください。
 AivisSpeechでは複数のアクセント句と、人名・地名などの固有の品詞も編集できます。
@@ -217,7 +281,7 @@ AivisSpeechでは複数のアクセント句と、人名・地名などの固有
 ### 辞書を別のエンジンへ移す
 
 エンジン横の「…」→「エクスポート…」でJSONファイルに保存し、移動先のエンジンを選んで「…」→「インポート…」で読み込みます。
-Core／VOICEVOX形式とAivisSpeech形式に対応し、UUIDを保持します。
+Core／VOICEVOX形式とAivisSpeech形式に対応し、UUIDを保持します。Chibi-TTSの辞書はVOICEVOX形式です。
 取り込み前に、単語ごとの互換性とUUIDの重複を確認して対象を選べます。
 既存の単語は初期設定では保持され、「登録済みの単語を上書き」を選ぶと置き換えます。
 移動先で扱えない複合アクセントや品詞は、理由を表示して取り込み対象から外します。
@@ -363,18 +427,18 @@ Beutl 2.0.0-preview.22 以降、エージェントに表示されるツール名
 | ツール | 用途 |
 | --- | --- |
 | `voice_list_engines` | 内蔵Coreの状態と登録済みエンジン（AquesTalkPlayerを含む）のID・種類・接続先・機能を取得。外部エンジンへの接続は行いません。Coreのインストール進捗も返します。 |
-| `voice_discover_engines` | インストール済みのVOICEVOX・AivisSpeech・SHAREVOX・AquesTalkPlayerを検索し、起動状態・登録状態・アプリの場所・入手先URLを取得。このツール自体は起動・登録・インストールを行いません。 |
+| `voice_discover_engines` | インストール済みのVOICEVOX・AivisSpeech・SHAREVOX・AquesTalkPlayerと、Irodori-TTS・Chibi-TTSのモデルの有無を調べ、起動状態・登録状態・アプリの場所・入手先URL・ダウンロードの進捗を取得。このツール自体は起動・登録・インストールを行いません。 |
 | `voice_list_voices` | `engineId` を指定して、話者UUID・スタイルID・調声機能を取得。省略時は `voicevox-core`。外部エンジンには接続し、AquesTalkPlayerはプリセットを読み込んで最新の一覧を取得します。 |
 | `voice_list_presets` | プリセットID・声の設定・口パクと字幕の有無を取得。 |
 | `voice_generate` | 本文を合成し、新しい読み上げ要素をタイムラインに追加。プリセットの口パク・字幕も反映します。`createNewCharacter` を指定すると、同じPSDの立ち絵があっても新しく生成します。 |
 | `voice_regenerate` | 要素IDを指定し、本文・声・調声を変更して再生成。要素名と長さ、連携字幕の本文・要素名・長さを更新し、配置・トリム・エフェクトを保持します。 |
 | `voice_generate_script` | 台本と話者ごとのプリセットを指定して、一括生成・配置。実際の音声長に指定した間隔を加えて並べます。 |
 | `voice_save_preset` | 声の設定や生成済み要素からプリセットを作成・更新。口パク・字幕の設定も保存できます。 |
-| `voice_analyze` | 発音・アクセント・ピッチを含むAudioQueryを取得。音声ファイルや要素は作成しません。AquesTalkPlayerではVOICEVOX Coreで解析し、`analyzeWithVoiceVox` をオンにした声の生成でアクセント位置・アクセント句・ポーズ・読み・疑問形だけを使います。 |
-| `voice_setup_engine` | インストール済みのVOICEVOX・AivisSpeech・SHAREVOX・AquesTalkPlayerを検索し、必要ならアプリを起動して接続を待ち、登録。`applicationPath` で場所を指定できます。 |
+| `voice_analyze` | 発音・アクセント・ピッチを含むAudioQueryを取得。音声ファイルや要素は作成しません。AquesTalkPlayerではVOICEVOX Coreで解析し、`analyzeWithVoiceVox` をオンにした声の生成でアクセント位置・アクセント句・ポーズ・読み・疑問形だけを使います。Chibi-TTSでも、ピッチと長さは使いません。Irodori-TTSは解析に対応していません。 |
+| `voice_setup_engine` | インストール済みのVOICEVOX・AivisSpeech・SHAREVOX・AquesTalkPlayerを検索し、必要ならアプリを起動して接続を待ち、登録。`applicationPath` で場所を指定できます。Irodori-TTS・Chibi-TTSのダウンロードと登録にも使います。 |
 | `voice_install_core` | 内蔵VOICEVOX Coreのインストールをバックグラウンドで開始。進捗は `voice_list_engines` の `coreInstall` で確認します。 |
 | `voice_cancel_core_install` | 実行中のCoreインストールを中止。未完了のダウンロードを削除し、可能な場合は以前のインストールに戻します。 |
-| `voice_register_engine` | HTTPエンジンの接続を確認して登録。同じURLの登録では既存のID・表示名を保持します。 |
+| `voice_register_engine` | HTTPエンジンまたはIrodori-TTS-Serverの接続を確認して登録。同じURLの登録では既存のID・表示名・APIキーを保持します。APIキーが必要なサーバーは、UIで登録してください。 |
 | `voice_set_lip_sync` | 既存音声の口パク候補と連携状態を取得し、連携先を変更・解除します。 |
 | `voice_list_dictionary_words` | 辞書単語を検索・ページングして、単語ID・読み・アクセント句・品詞を取得。対応する品詞と複合アクセントの可否も返します。 |
 | `voice_save_dictionary_word` | 辞書単語を作成・更新。更新時に省略した読み・品詞・優先度は保持します。 |
@@ -423,6 +487,8 @@ Beutlを複数起動している場合は、ホストが各ツールに追加す
 
 `voice` には話速・音高・抑揚・音量・前後無音・AivisSpeechの緩急を指定できます。
 AquesTalkPlayerでは `engineId` に `aquestalkplayer`、`speakerUuid` にプリセット名、`styleId` に `0` を指定します。調声値は前後無音と `aquesTalkPlayerVoice` を使います。`aquesTalkPlayerVoice` は `voice_list_voices` が返すプリセットの値を変更して渡し、省略するとプリセットのまま読み上げます。`analyzeWithVoiceVox` を `true` にすると、VOICEVOX Coreで解析した読みとアクセント（`analysis` を渡した場合はその内容）で読み上げます。
+Irodori-TTSでは、`engineId` に `irodori-tts`（Irodori-TTS-Serverは登録時のID）、`speakerUuid` に参照音声の名前か `none`（参照音声なし）、`styleId` に `0` を指定します。話し方・声の説明・シードは `irodori` の `styleCaption`・`voiceCaption`・`seed` で指定し、`voiceCaption` は `voice_list_voices` の `acceptsVoiceCaption` が `true` の声だけに使います。
+Chibi-TTSでは `engineId` に `chibi-tts`、`speakerUuid` に話者名、`styleId` に `0` を指定します。
 `startSeconds` の省略時は呼び出し開始時の再生位置、`layer` の省略時はレイヤー1から配置します。
 指定したレイヤーが重なっていたりロックされていたりする場合は、既存の読み上げUIと同じ処理で空いているレイヤーを探します。
 結果は `sceneId`・`elementId`・`audioPath`・実際の `startSeconds`・`durationSeconds`・`layer`・生成に使った設定を含むJSONです。
@@ -517,13 +583,16 @@ MCPで保存した後は、UI側でプリセット一覧を再読み込みする
 }
 ```
 
-`engineKey` は `voicevox`・`aivisspeech`・`sharevox`・`aquestalkplayer` のいずれかです。
+`engineKey` は `voicevox`・`aivisspeech`・`sharevox`・`aquestalkplayer`・`irodori-tts`・`chibi-tts` のいずれかです。
 起動していないエンジンはアプリを起動し、最大60秒待って接続と話者一覧を確認してから登録します。
 `launch: false` では起動せず、起動済みのエンジンまたはAquesTalkPlayerだけを登録します。
 AquesTalkPlayerはアプリを起動せず、プリセットを読み込んで登録します。
+`irodori-tts`（約1.8 GB）と `chibi-tts`（約17 MB）は、足りないファイルをダウンロードして登録します。どちらも `applicationPath` は指定できません。
+45秒以内に終わらないダウンロードはバックグラウンドで続け、`state` に `downloading` を返します。終わった後にもう一度呼び出すと、登録結果を返します。
 `applicationPath` は、アプリ本体または単体エンジンの `run` 実行ファイルなど、通常の検索で認識できる場所だけを受け付けます。単体エンジンの `run` / `run.exe` は同じフォルダーの `engine_manifest.json`（`uuid` と `name`）を確認し、Windowsのアプリ実行ファイルは `resources` フォルダーも確認します。任意の実行ファイルは起動しません。
 
-`voice_discover_engines` の `state` は `running`（起動済み）・`stopped`（アプリはあるが停止）・`ready`（AquesTalkPlayerを使用可能）・`not_found`・`error` です。
+`voice_discover_engines` の `state` は `running`（起動済み）・`stopped`（アプリはあるが停止）・`ready`（AquesTalkPlayer・Irodori-TTS・Chibi-TTSを使用可能）・`not_installed`（Irodori-TTS・Chibi-TTSが未ダウンロード）・`downloading`（ダウンロード中）・`unsupported`（このパソコンでは使用不可）・`not_found`・`error` です。
+`action` が `download` の場合は、`voice_setup_engine` が `downloadMegabytes` のファイルをダウンロードします。`wait` の場合は、`downloadProgress`（0〜1）が進むのを待ってください。
 `action` が `install` の場合はアプリが未インストールです。`downloadUrl` は公式配布ページなので、エージェントがブラウザ等で取得・導入してから `applicationPath` を指定するか、ユーザーに案内してください。
 このツール自体はVOICEVOXなどのアプリをダウンロード・インストールしません。
 
@@ -620,8 +689,12 @@ AivisSpeechでは複数の `phrases` と、人名・地名などの拡張品詞�
 | データ | 保存先・保存内容 |
 | --- | --- |
 | 外部エンジンの接続先 | Beutlのホームディレクトリ内の `voice/engines.json`。AquesTalkPlayerはアプリの場所と読み込んだプリセットの一覧を保存します。プロジェクト共通の設定です。 |
+| Irodori-TTS-ServerのAPIキー | Beutlのホームディレクトリ内の `voice/engine-keys.json`。本人だけが読めるファイルに、そのままの値で保存します。 |
+| Irodori-TTS | Beutlのホームディレクトリ内の `irodori-tts`。speech.cppとモデル、`voices` フォルダーの参照音声を保存します。使わなくなった場合は、Beutlを終了してからフォルダーを削除できます。 |
+| Chibi-TTSのモデル | Beutlのホームディレクトリ内の `chibi-tts`。 |
 | 声のプリセット | Beutlのホームディレクトリ内の `voice/presets.json`。プロジェクト共通の設定です。 |
 | 内蔵 Core のユーザー辞書 | Beutlのホームディレクトリ内の `voice/core-user-dictionary.json`。Coreの起動時に適用します。 |
+| Chibi-TTSのユーザー辞書 | Beutlのホームディレクトリ内の `voice/chibi-user-dictionary.json`。 |
 | 外部エンジンのユーザー辞書 | 接続先エンジンに保存。各エンジンのアプリと共有されます。 |
 | ゆっくり音声サイトの声の割り当て | Beutlのホームディレクトリ内の `voice/web-voices.json`。声ごとの立ち絵（PSDファイルの参照と設定）と字幕テンプレートを保存します。 |
 | Coreのセットアップ案内の表示設定、AquesTalkのリサンプリング設定 | Beutl標準の拡張機能設定 |
@@ -653,6 +726,15 @@ AquesTalkPlayerでプリセット名を確認し、エンジン横の「…」�
 アプリを移動した場合は、「設定」の「アプリの場所を指定…」で指定し直してから「読み上げで使う」を押します。
 AquesTalkPlayerが60秒以内に応答しない場合は、生成を中止します。AquesTalkPlayerを一度起動し、確認の画面が出ていないか確かめてください。
 
+### Irodori-TTSの音声を生成できない
+
+「動かせませんでした」と表示された場合は、GPUのドライバーを更新し、ほかのアプリを終了してメモリを空けてから、もう一度生成してください。
+初回は、GPUの準備に時間がかかることがあります。
+「参照音声なし」で声が安定しない場合は、参照音声を使ってください。
+
+Irodori-TTS-Serverで「モデルを読み込んでいるか、ほかの音声を生成しています」と表示された場合は、サーバーの画面で読み込みが終わったことを確認してから、もう一度生成してください。
+「APIキー」に関するメッセージが表示された場合は、エンジン横の「…」→「接続先を編集…」でキーを入力し直してください。
+
 ### 古い読み上げ要素を再生成できない
 
 生成時設定がない古い要素は、`TtsController` で話者を選ぶかプリセットを適用すると再生成できます。
@@ -674,12 +756,19 @@ dotnet test tests/Beutl.Extensions.Voice.Tests -c Release
 | `VOICE_HTTP_VOICEVOX_URL` | 起動済み VOICEVOX ENGINE のURL | 実音声での接続・生成・再生成・台本配置 |
 | `VOICE_HTTP_AIVIS_URL` | 起動済み AivisSpeech Engine のURL | 実音声での接続・生成・再生成・台本配置 |
 | `VOICE_HTTP_SHAREVOX_URL` | 起動済み SHAREVOX ENGINE のURL | 実音声での接続・生成・再生成・台本配置 |
+| `VOICE_HTTP_IRODORI_URL` | 起動済み Irodori-TTS-Server のURL | 実音声での接続・生成・再生成・台本配置 |
+| `VOICE_IRODORI_TTS_HOME` | Irodori-TTSをダウンロード済みのディレクトリ（Beutlのホームディレクトリ内の `irodori-tts`） | speech.cppと公開モデルでの生成、同じシードでの再現、話速の反映 |
+| `VOICE_CHIBI_TTS_MODELS` | Chibi-TTSのモデルをダウンロード済みのディレクトリ（Beutlのホームディレクトリ内の `chibi-tts`） | 公開モデルの読みと音声の長さが、公式の chibi-runtime と一致すること |
 | `VOICE_AQUESTALKPLAYER_PATH` | インストール済み AquesTalkPlayer の場所（Macは `.app`、Windowsは展開したフォルダーか `AquesTalkPlayer.exe`） | 実アプリでのプリセット読み込み・音声生成・前後無音の置き換え・一時プリセットによる値の反映とプリセットファイルの復元。`VOICEVOX_TEST_HOME` も指定すると、Coreで解析したアクセントの反映 |
 
-Coreや各HTTPエンジン、AquesTalkPlayerの環境変数が未指定の場合、そのエンジンを使う実音声テストをスキップします。
+Coreや各HTTPエンジン、AquesTalkPlayer、Irodori-TTS、Chibi-TTSの環境変数が未指定の場合、そのエンジンを使う実音声テストをスキップします。
+Chibi-TTSの通常のテストは、重みを手で決めた数KBのモデルを使います。
 HTTPの互換性・切り替え・通信失敗・UIの回帰テストは、ローカルのテストサーバーで実行します。
-AquesTalkPlayerのコマンドライン処理は、引数を記録するスクリプトをアプリの代わりに使ってテストします（Windowsでは実行しません）。
+AquesTalkPlayerのコマンドライン処理とIrodori-TTSの生成処理は、アプリやspeech.cppの代わりにスクリプトを使ってテストします（Windowsでは実行しません）。
 
 ## ライセンス
 
 [MIT License](LICENSE)
+
+Irodori-TTSで使う [speech.cpp](https://github.com/nyosegawa/speech.cpp) とモデル（いずれもMIT License）は、この拡張機能には含まれません。使うときにそれぞれの配布元からダウンロードします。
+Chibi-TTSの読み上げ処理は、Apache License 2.0 の [chibi-runtime](https://github.com/simulacra-inc/chibi-runtime)・[chibi-tts](https://github.com/simulacra-inc/chibi-tts)・[chibi-yomi](https://github.com/simulacra-inc/chibi-yomi) をC#に移植したものです。詳しくは [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) を参照してください。

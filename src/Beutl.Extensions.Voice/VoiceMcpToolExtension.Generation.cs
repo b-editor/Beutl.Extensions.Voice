@@ -22,7 +22,14 @@ public sealed partial class VoiceMcpToolExtension
                 ?? throw new ArgumentException(Listed($"Voice preset '{id}' was not found. Call voice_list_presets."))
             : null;
         if (request.Voice != null) ValidateVoice(request.Voice, arguments.GetProperty("voice"));
-        return (preset?.Settings ?? request.Voice!.WithSupportedTuning(), preset);
+        return (preset?.Settings ?? NormalizeVoice(request.Voice!), preset);
+    }
+
+    // Every Irodori-TTS voice has values of its own, by which its speech is told from other engines', and no other voice has.
+    private static VoiceSettings NormalizeVoice(VoiceSettings voice)
+    {
+        bool isIrodori = VoiceEngineStore.Load().Any(engine => engine.Id == voice.EngineId && engine.IsIrodoriTts);
+        return (voice with { Irodori = isIrodori ? voice.Irodori ?? new() : null }).WithSupportedTuning();
     }
 
     private static void ValidateVoice(VoiceSettings settings, JsonElement voice)

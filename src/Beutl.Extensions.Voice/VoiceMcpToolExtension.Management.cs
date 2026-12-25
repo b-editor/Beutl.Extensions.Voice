@@ -41,7 +41,7 @@ public sealed partial class VoiceMcpToolExtension
         bool setSubtitle = call.Arguments.TryGetProperty("subtitleElementId", out _) || request.UseDefaultSubtitle || request.ElementId != null;
         if (request.UseDefaultSubtitle && call.Arguments.TryGetProperty("subtitleElementId", out _))
             throw new ArgumentException("Supply either useDefaultSubtitle or subtitleElementId.");
-        VoiceSettings? settings = request.Voice?.WithSupportedTuning();
+        VoiceSettings? settings = request.Voice == null ? null : NormalizeVoice(request.Voice);
         if (settings != null) ValidateVoice(settings, call.Arguments.GetProperty("voice"));
         VoiceLipSyncPreset? lipSync = null;
         VoiceSubtitleTemplate? subtitle = null;

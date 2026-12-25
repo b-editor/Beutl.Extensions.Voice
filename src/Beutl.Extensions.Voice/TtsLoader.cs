@@ -17,6 +17,7 @@ public class TtsLoader : Extension
     private CancellationTokenSource? _installNotification;
     // The Core loader is shared by the whole process, so it reports its errors to the host that loaded this extension.
     private static INotificationService? s_notifications;
+    internal static INotificationService? Notifications => s_notifications;
     internal static readonly ReactiveProperty<VoiceVoxLoader?> VoiceVoxLoader = new();
     internal static VoiceExtensionSettings Preferences { get; } = new();
 
@@ -93,6 +94,7 @@ public class TtsLoader : Extension
         _installNotification?.Dispose();
         _installNotification = null;
         s_notifications = null;
+        IrodoriTtsEngine.StopIfIdle();
         base.Unload(context);
     }
 

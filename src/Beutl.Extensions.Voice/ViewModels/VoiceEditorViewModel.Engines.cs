@@ -14,7 +14,7 @@ public partial class VoiceEditorViewModel
     public ReactivePropertySlim<VoiceEngineConnection[]> Engines { get; } = new([VoiceEngineConnection.Core]);
     public ReactivePropertySlim<VoiceEngineConnection?> SelectedEngine { get; } = new(VoiceEngineConnection.Core);
     public ReactivePropertySlim<VoiceEngineCapabilities> EngineCapabilities { get; } = new(new());
-    // Any engine other than the bundled Core: an HTTP engine or AquesTalkPlayer.
+    // Any engine other than the bundled Core.
     public ReactivePropertySlim<bool> IsExternalEngine { get; } = new();
     public ReactivePropertySlim<bool> IsAquesTalkPlayer { get; } = new();
     // Only an HTTP engine has a URL to edit.
@@ -77,8 +77,10 @@ public partial class VoiceEditorViewModel
         if (engine != null) return engine;
         engine = new()
         {
-            Id = settings.EngineId, Name = settings.EngineName, EngineUuid = settings.EngineUuid,
+            Id = settings.EngineId, Name = settings.EngineName, EngineUuid = settings.EngineUuid, IsIrodoriTts = settings.Irodori != null,
             Capabilities = settings.IsAquesTalkPlayer ? AquesTalkPlayerEngine.Capabilities
+                : settings.IsChibiTts ? ChibiTtsEngine.Capabilities
+                : settings.Irodori != null ? IrodoriTtsEngine.Capabilities
                 : new() { TempoDynamics = settings.TempoDynamicsScale.HasValue, EditAccent = !settings.TempoDynamicsScale.HasValue }
         };
         Engines.Value = [.. Engines.Value, engine];
@@ -92,7 +94,9 @@ public partial class VoiceEditorViewModel
         EngineCapabilities.Value = engine.Capabilities;
         IsExternalEngine.Value = !engine.IsCore;
         IsAquesTalkPlayer.Value = engine.IsAquesTalkPlayer;
-        CanEditConnection.Value = !engine.IsCore && !engine.IsAquesTalkPlayer;
+        IsIrodoriTts.Value = engine.IsIrodoriTts;
+        CanAddReference.Value = engine.IsLocalIrodoriTts && !IsMissingConnection(engine.Id);
+        CanEditConnection.Value = engine.IsHttp;
         UpdateInstallPrompt();
         if (engine.IsCore)
         {
@@ -153,7 +157,7 @@ public partial class VoiceEditorViewModel
         catch (Exception ex) { Message.Value = $"接続先を読み込めませんでした: {ex.Message}"; }
     }
 
-    public async Task<bool> SaveConnection(string name, string url, string? id = null, bool restoreMissing = false)
+    public async Task<bool> SaveConnection(string name, string url, string? id = null, bool restoreMissing = false, string apiKey = "")
     {
         if (_disposed || IsConnecting.Value) return false;
         IsConnecting.Value = true;
@@ -166,7 +170,7 @@ public partial class VoiceEditorViewModel
             var seed = existing?.Url == normalizedUrl ? existing : null;
             var connection = (seed ?? new VoiceEngineConnection()) with
             {
-                Id = id ?? Guid.NewGuid().ToString("N"), Name = name, Url = normalizedUrl
+                Id = id ?? Guid.NewGuid().ToString("N"), Name = name, Url = normalizedUrl, ApiKey = apiKey.Trim()
             };
             connection = await HttpVoiceEngine.DiscoverAsync(connection);
             if (_disposed) return false;
@@ -195,13 +199,14 @@ public partial class VoiceEditorViewModel
             // Refreshing metadata keeps the selection and manual query edits in every open editor.
             VoiceEngineStore.UpdateMetadata(updated);
             if (SelectedEngine.Value?.Id == engine.Id)
-                Message.Value = engine.IsAquesTalkPlayer
-                    ? $"{SelectedEngine.Value.Name} {updated.Version} のプリセットを読み込みました（{updated.Voices.Length} 件）。"
-                    : $"{SelectedEngine.Value.Name} {updated.Version} に接続しました。";
+                Message.Value = $"{SelectedEngine.Value.Name} {updated.Version} " +
+                    (engine.IsAquesTalkPlayer ? $"のプリセットを読み込みました（{updated.Voices.Length} 件）。"
+                        : engine.IsHttp ? "に接続しました。" : "を読み込みました。");
         }
         catch (Exception ex)
         {
-            Message.Value = engine.IsAquesTalkPlayer ? $"プリセットを読み込めませんでした: {ex.Message}" : $"接続できませんでした: {ex.Message}";
+            Message.Value = (engine.IsAquesTalkPlayer ? "プリセットを読み込めませんでした" : engine.IsHttp ? "接続できませんでした" : "読み込めませんでした")
+                + $": {ex.Message}";
         }
         finally { IsConnecting.Value = false; }
     }
@@ -212,7 +217,8 @@ public partial class VoiceEditorViewModel
         try
         {
             VoiceEngineStore.Delete(engine.Id);
-            Message.Value = "接続先を削除しました。既存の音声とプリセットは保持されます。";
+            Message.Value = (engine.IsHttp || engine.IsAquesTalkPlayer ? "接続先を削除しました。"
+                : $"エンジンの登録を削除しました。ダウンロードしたファイルは {engine.ApplicationPath} に残っています。") + "既存の音声とプリセットは保持されます。";
         }
         catch (Exception ex) { Message.Value = $"接続先を削除できませんでした: {ex.Message}"; }
     }
