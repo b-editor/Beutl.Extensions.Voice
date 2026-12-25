@@ -59,7 +59,7 @@ internal static class VoiceSynthesisService
         return Task.Run(() =>
         {
             var (loader, _) = ResolveVoice(settings);
-            var result = loader.Synthesizer!.ReplaceMoraPitch(JsonSerializer.Serialize(phrases, JsonOptions),
+            var result = loader.RequireSynthesizer().ReplaceMoraPitch(JsonSerializer.Serialize(phrases, JsonOptions),
                 checked((uint)settings.StyleId), out var json);
             if (result != ResultCode.RESULT_OK) throw new InvalidOperationException(result.ToMessage());
             return JsonSerializer.Deserialize<List<AccentPhraseModel>>(json!, JsonOptions)
@@ -86,7 +86,7 @@ internal static class VoiceSynthesisService
         query ??= CreateQuery(loader, text, checked((uint)resolved.StyleId));
         resolved.ApplyTo(query);
         string json = JsonSerializer.Serialize(query, JsonOptions);
-        var result = loader.Synthesizer!.Synthesis(json, checked((uint)resolved.StyleId), SynthesisOptions.Default(), out _, out var wave);
+        var result = loader.RequireSynthesizer().Synthesis(json, checked((uint)resolved.StyleId), SynthesisOptions.Default(), out _, out var wave);
         if (result != ResultCode.RESULT_OK || wave == null) throw new InvalidOperationException(result.ToMessage());
         return new(wave, query, json, resolved);
     }
@@ -125,7 +125,7 @@ internal static class VoiceSynthesisService
 
     private static AudioQueryModel CreateQuery(VoiceVoxLoader loader, string text, uint styleId)
     {
-        var result = loader.Synthesizer!.CreateAudioQuery(text, styleId, out var json);
+        var result = loader.RequireSynthesizer().CreateAudioQuery(text, styleId, out var json);
         if (result != ResultCode.RESULT_OK) throw new InvalidOperationException(result.ToMessage());
         return JsonSerializer.Deserialize<AudioQueryModel>(json!, JsonOptions)
             ?? throw new JsonException("VOICEVOXの応答を解析できませんでした。");

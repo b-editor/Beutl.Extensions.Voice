@@ -28,7 +28,14 @@ public class VoiceVoxComponentTests
     {
         TtsLoader.VoiceVoxLoader.Value = _previousLoader;
         Environment.SetEnvironmentVariable("BEUTL_HOME", _previousHome);
-        Directory.Delete(_directory, true);
+        try
+        {
+            Directory.Delete(_directory, true);
+        }
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+        {
+            // The libraries of Core stay loaded until this process ends.
+        }
     }
 
     [Test]
