@@ -10,6 +10,7 @@ public sealed class LocalEngineCandidateViewModel(LocalVoiceEngine engine)
 {
     internal const string UseText = "読み上げで使う";
     internal const string StartText = "起動して使う";
+    internal const string DownloadText = "ダウンロードして使う";
 
     public LocalVoiceEngine Engine { get; } = engine;
     public ReactivePropertySlim<string?> ApplicationPath { get; } = new();
@@ -19,9 +20,14 @@ public sealed class LocalEngineCandidateViewModel(LocalVoiceEngine engine)
     public ReactivePropertySlim<string> ActionText { get; } = new(UseText);
     public ReactivePropertySlim<bool> CanUse { get; } = new();
     public ReactivePropertySlim<bool> IsRegistered { get; } = new();
+    // Of an engine that this extension downloads: whether it is doing that, and how much of it is done, from 0 to 1.
+    public ReactivePropertySlim<bool> IsDownloading { get; } = new();
+    public ReactivePropertySlim<double> DownloadProgress { get; } = new();
     internal bool IsUserSelected { get; set; }
     internal VoiceEngineConnection? Connection { get; set; }
     internal bool Started { get; set; }
+
+    public void CancelDownload() => DownloadedEngine.Of(Engine)?.Cancel();
 }
 
 public sealed class LocalEngineSetupViewModel : IDisposable
@@ -58,6 +64,13 @@ public sealed class LocalEngineSetupViewModel : IDisposable
             var aquesTalkPlayer = AquesTalkPlayerEngine.Registered();
             await Task.WhenAll(Engines.Select(async entry =>
             {
+                if (DownloadedEngine.Of(entry.Engine) is { } downloaded)
+                {
+                    CheckDownloaded(entry, downloaded);
+                    // A download that was started before goes on, and can be stopped here too.
+                    if (downloaded.IsDownloading) _ = Install(entry, downloaded, CancellationToken.None);
+                    return;
+                }
                 entry.Status.Value = "確認中…";
                 var registered = entry.Engine.IsAquesTalkPlayer ? aquesTalkPlayer : FindStoredConnection(entry);
                 // A registered app stays where the user put it, even when another copy is found; a moved or removed
@@ -84,6 +97,18 @@ public sealed class LocalEngineSetupViewModel : IDisposable
 
     private static VoiceEngineConnection? FindStoredConnection(LocalEngineCandidateViewModel entry) =>
         VoiceEngineStore.FindByUrl(VoiceEngineStore.Load(), entry.Engine.Url);
+
+    // Its files are all there is to check of an engine that this extension speaks itself.
+    private static void CheckDownloaded(LocalEngineCandidateViewModel entry, DownloadedEngine engine)
+    {
+        bool installed = engine.IsInstalled;
+        entry.IsRegistered.Value = engine.Registered() != null;
+        entry.IsDownloading.Value = false;
+        entry.ActionText.Value = installed ? LocalEngineCandidateViewModel.UseText : LocalEngineCandidateViewModel.DownloadText;
+        entry.CanUse.Value = engine.Unsupported == null;
+        entry.Status.Value = engine.Unsupported ?? (installed ? "使用できます。"
+            : $"モデル（約{EngineFile.DescribeSize(engine.DownloadSize)}）をダウンロードすると使えます。");
+    }
 
     // AquesTalkPlayer runs only to speak, so finding it and reading its presets is all there is to check.
     private static async Task CheckAquesTalkPlayer(LocalEngineCandidateViewModel entry, VoiceEngineConnection? stored,
@@ -167,6 +192,8 @@ public sealed class LocalEngineSetupViewModel : IDisposable
         CancellationToken cancellationToken = default)
     {
         if (_disposed || IsBusy.Value) return false;
+        // The other engines can still be used while one is downloaded.
+        if (DownloadedEngine.Of(entry.Engine) is { } downloaded) return await Install(entry, downloaded, cancellationToken);
         IsBusy.Value = true;
         Message.Value = "";
         entry.Started = false;
@@ -235,6 +262,46 @@ public sealed class LocalEngineSetupViewModel : IDisposable
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception ex) { if (!_disposed) Message.Value = entry.Status.Value = $"追加できませんでした: {ex.Message}"; }
         return false;
+    }
+
+    // Downloads what the engine lacks and registers it. Leaving this page only stops showing it.
+    private async Task<bool> Install(LocalEngineCandidateViewModel entry, DownloadedEngine engine, CancellationToken cancellationToken)
+    {
+        if (entry.IsDownloading.Value) return false;
+        bool installed = engine.IsInstalled;
+        Message.Value = "";
+        entry.IsDownloading.Value = true;
+        entry.CanUse.Value = false;
+        IProgress<double> progress = new Progress<double>(value => { if (entry.IsDownloading.Value) Show(value); });
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+        using var watching = engine.Watch(progress.Report);
+        string? problem = null;
+        try
+        {
+            var installation = engine.InstallAsync();
+            Show(engine.Progress);
+            SelectedConnection = await installation.WaitAsync(linked.Token);
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) { problem = "ダウンロードを中止しました。次は続きからダウンロードします。"; }
+        catch (Exception ex) { problem = Message.Value = $"追加できませんでした: {ex.Message}"; }
+        finally
+        {
+            if (!_disposed)
+            {
+                CheckDownloaded(entry, engine);
+                if (problem != null) entry.Status.Value = problem;
+            }
+        }
+        return false;
+
+        void Show(double value)
+        {
+            entry.DownloadProgress.Value = value;
+            entry.Status.Value = installed || value >= 1 ? "動作を確認しています…"
+                : $"ダウンロードしています… {value:P0}（約{EngineFile.DescribeSize(engine.DownloadSize)}）";
+        }
     }
 
     public void Dispose()

@@ -27,6 +27,8 @@ internal static class VoiceDictionaryService
         if (engine.IsCore) return;
         if (engine.IsAquesTalkPlayer)
             throw new NotSupportedException("AquesTalkPlayerのユーザ辞書は、AquesTalkPlayerのユーザ辞書設定で編集してください。");
+        if (engine.IsIrodoriTts)
+            throw new NotSupportedException("Irodori-TTSにはユーザー辞書がありません。読みを変える場合は、本文をかなで書いてください。");
         var current = VoiceEngineStore.Load().FirstOrDefault(x => x.Id == engine.Id);
         if (current == null || current.Url != engine.Url)
             throw new InvalidOperationException("接続先が変更・削除されています。辞書のエンジンを選び直してください。");
@@ -88,6 +90,7 @@ internal static class VoiceDictionaryService
                 }
             }, cancellationToken);
         }
+        if (engine.IsChibiTts) return Parse(ChibiUserDictionary.Load());
         try
         {
             using var timeout = Timeout(cancellationToken);
@@ -124,6 +127,13 @@ internal static class VoiceDictionaryService
                 return Guid.Parse(uuid!);
             }), cancellationToken);
         }
+        else if (engine.IsChibiTts)
+        {
+            if (word.Phrases is not [var phrase] || !ChibiUserDictionary.IsReadable(phrase))
+                throw new ArgumentException("Chibi-TTSでは読めない表記または読みです。");
+            savedId = id ?? word.Id;
+            ChibiUserDictionary.Change(words => words[savedId.ToString()] = word.Data.DeepClone());
+        }
         else
         {
             using var timeout = Timeout(cancellationToken);
@@ -148,6 +158,7 @@ internal static class VoiceDictionaryService
             var loader = await CoreLoader(cancellationToken);
             await Task.Run(() => ChangeCore(loader, dictionary => { Check(dictionary.RemoveWord(id.ToString())); return true; }), cancellationToken);
         }
+        else if (engine.IsChibiTts) ChibiUserDictionary.Change(words => words.Remove(id.ToString()));
         else
         {
             using var timeout = Timeout(cancellationToken);
@@ -208,6 +219,8 @@ internal static class VoiceDictionaryService
                 bool aivis = IsAivis(engine);
                 if (!aivis && (phrases.Length != 1 || Array.IndexOf(DictionaryWordType.All, type) >= 5))
                     throw new FormatException("このエンジンは複合アクセントまたはこの品詞に対応していません。");
+                if (engine.IsChibiTts && !ChibiUserDictionary.IsReadable(phrases[0]))
+                    throw new FormatException("Chibi-TTSでは読めない表記または読みです。");
                 // Leave same-format data intact, including extension fields.
                 if (aivis != (word.Data["pronunciation"] is JsonArray))
                     word = VoiceDictionaryWord.Create(word.Id, phrases, type, word.Priority, aivis, word.Data);
@@ -239,6 +252,15 @@ internal static class VoiceDictionaryService
                 return true;
             }), cancellationToken);
         }
+        else if (engine.IsChibiTts)
+        {
+            ChibiUserDictionary.Change(saved =>
+            {
+                foreach (var item in data)
+                    if (overwrite || !saved.ContainsKey(item.Key)) saved[item.Key] = item.Value!.DeepClone();
+                return true;
+            });
+        }
         else
         {
             using var timeout = Timeout(cancellationToken);
@@ -265,6 +287,7 @@ internal static class VoiceDictionaryService
                 return JsonSerializer.Deserialize<AudioQueryModel>(json!)!;
             }, cancellationToken);
         }
+        else if (engine.IsChibiTts) query = ChibiUserDictionary.CreateQuery(word.Phrases[0]);
         else
         {
             query = await HttpVoiceEngine.CreateQueryAsync(engine, text, settings.StyleId, cancellationToken);

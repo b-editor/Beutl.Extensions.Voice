@@ -5,11 +5,18 @@ using Microsoft.Win32;
 
 namespace Beutl.Extensions.Voice.Services;
 
-// An engine with a VOICEVOX-compatible HTTP API at Url, or AquesTalkPlayer, which speaks through its command line and
-// has no URL. Key is the stable name MCP tools use; DownloadUrl is where a missing application is obtained.
+// An engine with a VOICEVOX-compatible HTTP API at Url; AquesTalkPlayer, which speaks through its command line and has no URL;
+// or Irodori-TTS or Chibi-TTS, which this extension downloads and speaks itself (see DownloadedEngine). Key is the stable name
+// MCP tools use; DownloadUrl is where a missing application is obtained, or where the downloaded model is described.
 public sealed record LocalVoiceEngine(
     string Name, string ApplicationName, string Url, bool IsAquesTalkPlayer = false,
-    string Key = "", string DownloadUrl = "");
+    string Key = "", string DownloadUrl = "", bool IsIrodoriTts = false, bool IsChibiTts = false)
+{
+    // Whether it is an application that the user installs.
+    public bool HasApplication => !IsIrodoriTts && !IsChibiTts;
+
+    internal string Kind => IsAquesTalkPlayer ? "aquestalkplayer" : IsChibiTts ? "chibi-tts" : IsIrodoriTts ? "irodori-tts" : "http";
+}
 
 internal static class LocalVoiceEngines
 {
@@ -22,7 +29,11 @@ internal static class LocalVoiceEngines
         new("SHAREVOX Engine", "SHAREVOX", "http://127.0.0.1:50025/",
             Key: "sharevox", DownloadUrl: "https://www.sharevox.app/"),
         new("AquesTalkPlayer", AquesTalkPlayerEngine.ApplicationName, "", IsAquesTalkPlayer: true,
-            Key: "aquestalkplayer", DownloadUrl: "https://www.a-quest.com/products/aquestalkplayer.html")
+            Key: "aquestalkplayer", DownloadUrl: "https://www.a-quest.com/products/aquestalkplayer.html"),
+        new(IrodoriTtsEngine.Name, IrodoriTtsEngine.Name, "",
+            Key: "irodori-tts", DownloadUrl: "https://huggingface.co/sakasegawa/Irodori-TTS-v5-Small-PDD-4step-GGUF", IsIrodoriTts: true),
+        new(ChibiTtsEngine.Name, ChibiTtsEngine.Name, "",
+            Key: "chibi-tts", DownloadUrl: "https://huggingface.co/simulacra-inc/chibi-tts", IsChibiTts: true)
     ];
 
     // AquesTalkPlayer has no Linux version.
@@ -33,6 +44,7 @@ internal static class LocalVoiceEngines
 
     internal static string? FindApplication(LocalVoiceEngine engine)
     {
+        if (!engine.HasApplication) return null;
         if (engine.IsAquesTalkPlayer) return AquesTalkPlayerEngine.FindApplication();
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string platform = CurrentPlatform;
@@ -72,6 +84,7 @@ internal static class LocalVoiceEngines
     // bundle, the app's own executable, or a standalone engine's run executable beside engine_manifest.json.
     internal static bool IsSupportedApplication(LocalVoiceEngine engine, string path, string platform)
     {
+        if (!engine.HasApplication) return false;
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (engine.IsAquesTalkPlayer) return AquesTalkPlayerEngine.IsApplicationPath(path, platform);
         if (Directory.Exists(path))

@@ -142,8 +142,9 @@ internal sealed class VoiceDictionaryViewModel : IDisposable
         try
         {
             var selected = SelectedEngine.Value;
-            // AquesTalkPlayer edits its user dictionary in its own window.
-            var engines = new[] { VoiceEngineConnection.Core }.Concat(VoiceEngineStore.Load().Where(x => !x.IsAquesTalkPlayer)).ToArray();
+            // AquesTalkPlayer edits its user dictionary in its own window, and Irodori-TTS has none.
+            var engines = new[] { VoiceEngineConnection.Core }
+                .Concat(VoiceEngineStore.Load().Where(x => !x.IsAquesTalkPlayer && !x.IsIrodoriTts)).ToArray();
             var refreshed = engines.FirstOrDefault(x => x.Id == selected.Id && x.Url == selected.Url);
             // Retain a removed selection long enough to save/export or discard its open draft.
             if (refreshed == null) engines = [.. engines, selected];
@@ -279,7 +280,7 @@ internal sealed class VoiceDictionaryViewModel : IDisposable
 
     private async Task LoadWithin(VoiceEngineConnection engine, CancellationToken token, Guid? select = null, bool notifyExternalChanges = false)
     {
-        if (!engine.IsCore) engine = await HttpVoiceEngine.DiscoverAsync(engine, token);
+        if (!engine.IsCore) engine = await VoiceSynthesisService.DiscoverAsync(engine, token);
         var words = await VoiceDictionaryService.LoadAsync(engine, token);
         token.ThrowIfCancellationRequested();
         if (_disposed) return;

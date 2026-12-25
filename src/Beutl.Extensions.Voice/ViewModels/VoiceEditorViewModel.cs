@@ -32,6 +32,8 @@ public partial class VoiceEditorViewModel : IDisposable
         Text.Subscribe(_ => { if (!_updating) InvalidateQuery(); }).AddTo(_subscriptions);
         SelectedVoice.Subscribe(voice =>
         {
+            CanDescribeVoice.Value = voice?.AcceptsVoiceCaption == true;
+            CanDeleteReference.Value = CanAddReference.Value && voice is { SpeakerUuid: not IrodoriTtsEngine.NoReferenceVoice };
             // The style choices change before a style is chosen from them: a style missing from the choices would be
             // cleared by the selector.
             if (_updating)
@@ -116,6 +118,9 @@ public partial class VoiceEditorViewModel : IDisposable
             property.Subscribe(_ => changed()).AddTo(_subscriptions);
         foreach (var option in new[] { AquesTalkFlatReading, AquesTalkAnalyzeWithVoiceVox })
             option.Subscribe(_ => changed()).AddTo(_subscriptions);
+        foreach (var caption in new[] { IrodoriStyleCaption, IrodoriVoiceCaption })
+            caption.Subscribe(_ => changed()).AddTo(_subscriptions);
+        IrodoriSeed.Subscribe(_ => changed()).AddTo(_subscriptions);
     }
 
     public void OnLoaded() => LoadCoreMetadata(restoreSettings: true);
@@ -166,7 +171,8 @@ public partial class VoiceEditorViewModel : IDisposable
         SpeedScale = SpeedScale.Value, PitchScale = PitchScale.Value, IntonationScale = IntonationScale.Value,
         VolumeScale = VolumeScale.Value, PrePhonemeLength = PrePhonemeLength.Value, PostPhonemeLength = PostPhonemeLength.Value,
         TempoDynamicsScale = EngineCapabilities.Value.TempoDynamics ? TempoDynamicsScale.Value : settings.TempoDynamicsScale,
-        AquesTalkPlayerVoice = CaptureAquesTalkPlayerVoice(), AnalyzeWithVoiceVox = AquesTalkAnalyzeWithVoiceVox.Value
+        AquesTalkPlayerVoice = CaptureAquesTalkPlayerVoice(), AnalyzeWithVoiceVox = AquesTalkAnalyzeWithVoiceVox.Value,
+        Irodori = CaptureIrodoriVoice()
     }).WithSupportedTuning();
 
     protected bool ApplySettings(VoiceSettings settings, bool report = true)
@@ -195,6 +201,7 @@ public partial class VoiceEditorViewModel : IDisposable
                 ShowAquesTalkPlayerVoice(settings.AquesTalkPlayerVoice ?? voice?.AquesTalkPlayer);
                 AquesTalkAnalyzeWithVoiceVox.Value = settings.AnalyzeWithVoiceVox;
             }
+            if (settings.Irodori is { } irodori) ShowIrodoriVoice(irodori);
             _unavailableSettings = style == null && !string.IsNullOrEmpty(settings.SpeakerUuid) ? settings : null;
         });
         if (!sameVoice) InvalidateQuery();

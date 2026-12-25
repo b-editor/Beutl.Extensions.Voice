@@ -17,6 +17,10 @@
         <InternalsVisibleTo Include="Beutl.Extensions.Voice.Tests" />
     </ItemGroup>
 
+    <ItemGroup>
+        <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
+    </ItemGroup>
+
     <ItemGroup Condition="'$(Configuration)'=='Debug'">
       <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
     </ItemGroup>

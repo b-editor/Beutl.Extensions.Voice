@@ -25,7 +25,7 @@ internal static class VoiceElementFactory
         {
             Start = { Value = start }, ZIndex = { Value = layer },
             Uri = RandomFileNameGenerator.GenerateUri(scene.Uri!, "belm"),
-            Name = { Value = Name(text, path) },
+            Name = { Value = Name(generation?.SpokenText ?? text, path) },
             AccentColor = { Value = ElementAccentColorGenerator.GenerateColor(typeof(TtsController).FullName!) }
         };
         var sound = new SourceSound { Source = { Value = SoundSource.Open(path) } };

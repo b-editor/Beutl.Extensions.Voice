@@ -9,6 +9,8 @@ public static class VoiceEngineStore
     private static readonly object s_lock = new();
     private static readonly JsonSerializerOptions s_options = new() { WriteIndented = true };
     public static string GlobalPath => Path.Combine(BeutlEnvironment.GetHomeDirectoryPath(), "voice", "engines.json");
+    // API keys by connection, in a file that only the user can read, so that the list itself holds no secret.
+    internal static string KeysPath => Path.Combine(BeutlEnvironment.GetHomeDirectoryPath(), "voice", "engine-keys.json");
     public static event Action? Changed;
 
     public static VoiceEngineConnection[] Load()
@@ -20,11 +22,48 @@ public static class VoiceEngineStore
             using var stream = new FileStream(GlobalPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             var connections = JsonSerializer.Deserialize<VoiceEngineConnection[]>(stream)
                 ?? throw new JsonException("接続先を読み込めませんでした。");
-            // What AquesTalkPlayer can do is up to this extension, not the version that registered it.
-            return [.. connections.Select(connection => connection.IsAquesTalkPlayer
-                ? connection with { Capabilities = AquesTalkPlayerEngine.Capabilities } : connection)];
+            var keys = LoadKeys();
+            return [.. connections.Select(connection => connection with
+            {
+                // What these engines can do is up to this extension, not the version that registered them.
+                Capabilities = BuiltInCapabilities(connection) ?? connection.Capabilities,
+                ApiKey = keys.GetValueOrDefault(connection.Id, "")
+            })];
         }
     }
+
+    private static Dictionary<string, string> LoadKeys()
+    {
+        try { return File.Exists(KeysPath) ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(KeysPath)) ?? [] : []; }
+        catch (JsonException) { return []; /* The server then asks for the key, which the user can enter again. */ }
+    }
+
+    private static void SaveKeys(List<VoiceEngineConnection> connections)
+    {
+        var keys = new Dictionary<string, string>();
+        foreach (var connection in connections)
+            if (connection.ApiKey.Length > 0) keys[connection.Id] = connection.ApiKey;
+        if (keys.Count == 0)
+        {
+            File.Delete(KeysPath);
+            return;
+        }
+        string temporary = KeysPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        try
+        {
+            using (var stream = new FileStream(temporary, options)) JsonSerializer.Serialize(stream, keys);
+            File.Move(temporary, KeysPath, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    // Null for a VOICEVOX-compatible engine, which tells its capabilities itself.
+    private static VoiceEngineCapabilities? BuiltInCapabilities(VoiceEngineConnection connection) =>
+        connection.IsAquesTalkPlayer ? AquesTalkPlayerEngine.Capabilities
+        : connection.IsChibiTts ? ChibiTtsEngine.Capabilities
+        : connection.IsIrodoriTts ? IrodoriTtsEngine.Capabilities : null;
 
     public static void Save(VoiceEngineConnection connection, bool allowCreate = true, string? expectedUrl = null) => Change(connections =>
     {
@@ -45,7 +84,7 @@ public static class VoiceEngineStore
         var current = connections[index];
         connections[index] = current with
         {
-            EngineUuid = connection.EngineUuid, Version = connection.Version,
+            EngineUuid = connection.EngineUuid, Version = connection.Version, IsIrodoriTts = connection.IsIrodoriTts,
             Capabilities = connection.Capabilities, Voices = connection.Voices
         };
     });
@@ -124,6 +163,7 @@ public static class VoiceEngineStore
                     File.Move(temporary, GlobalPath, overwrite: true);
                 }
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
+                SaveKeys(connections);
             }
             finally { mutex.ReleaseMutex(); }
         }

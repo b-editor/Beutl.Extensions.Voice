@@ -12,7 +12,7 @@
                 <icons:FluentIcon Icon="Dismiss" FontSize="16" />
             </Button>
         </Grid>
-        <TextBlock Text="インストール済みのアプリを探して、読み上げで使えるようにします。" TextWrapping="Wrap" FontSize="12"
+        <TextBlock Text="インストール済みのアプリを探すか、モデルをダウンロードして、読み上げで使えるようにします。" TextWrapping="Wrap" FontSize="12"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
         <Button x:Name="SearchEnginesButton" Content="再検索" Command="{Binding Refresh}" IsEnabled="{Binding !IsBusy.Value}" />
         <ProgressBar Height="3" IsIndeterminate="True" IsVisible="{Binding IsBusy.Value}" />
@@ -34,6 +34,8 @@
                                 </Border>
                             </Grid>
                             <TextBlock Text="{Binding Status.Value}" FontSize="12" TextWrapping="Wrap" />
+                            <ProgressBar x:Name="DownloadProgressBar" Height="3" Maximum="1" Value="{Binding DownloadProgress.Value}"
+                                         IsVisible="{Binding IsDownloading.Value}" />
                             <TextBlock Text="{Binding Engine.Url, StringFormat='接続先: {0}'}" FontSize="12"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
                                        IsVisible="{Binding Engine.Url, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -43,8 +45,13 @@
                             <WrapPanel Orientation="Horizontal">
                                 <Button x:Name="UseEngineButton" Content="{Binding ActionText.Value}" IsEnabled="{Binding CanUse.Value}"
                                         Click="UseEngineClick" Classes="accent" Margin="0,0,8,4" />
+                                <Button x:Name="CancelDownloadButton" Content="中止" Command="{Binding CancelDownload}" Margin="0,0,8,4"
+                                        IsVisible="{Binding IsDownloading.Value}" ToolTip.Tip="次は続きからダウンロードします" />
                                 <Button x:Name="SelectApplicationButton" Content="アプリの場所を指定…" Click="SelectApplicationClick" Margin="0,0,0,4"
+                                        IsVisible="{Binding Engine.HasApplication}"
                                         ToolTip.Tip="見つからないときや、別の場所のアプリを使うときに指定します" />
+                                <HyperlinkButton x:Name="EngineSiteButton" Content="モデルの説明とライセンス" NavigateUri="{Binding Engine.DownloadUrl}" Margin="0,0,0,4"
+                                                 IsVisible="{Binding !Engine.HasApplication}" ToolTip.Tip="{Binding Engine.DownloadUrl}" />
                             </WrapPanel>
                         </StackPanel>
                     </Border>
