@@ -11,14 +11,15 @@ internal sealed record CoreInstallStatus(
     {
         bool installed = VoiceVoxLoader.IsValidInstallation(VoiceVoxComponent.InstallPath);
         bool loaded = TtsLoader.VoiceVoxLoader.Value?.IsLoaded == true;
+        bool canceled = installer?.Component is VoiceVoxComponent { IsCanceled: true };
         return installer?.Status switch
         {
             { State: RuntimeComponentState.Installing, Progress: var progress }
-                => new("installing", installed, loaded, progress.Fraction ?? 0, progress.Fraction is null, DescribeProgress(progress), ""),
+                => new(canceled ? "cancelling" : "installing", installed, loaded,
+                    progress.Fraction ?? 0, progress.Fraction is null, DescribeProgress(progress), ""),
             { Failure: { } failure } => new("failed", installed, loaded, 0, false, "インストールできませんでした", failure.Message),
             _ when installed => new("installed", true, loaded, 1, false, "インストール済み", ""),
-            _ when installer?.Component is VoiceVoxComponent { WasCanceled: true }
-                => new("cancelled", false, loaded, 0, false, "キャンセルしました", ""),
+            _ when canceled => new("cancelled", false, loaded, 0, false, "キャンセルしました", ""),
             _ => new("not_installed", false, loaded, 0, false, "未インストール", ""),
         };
     }

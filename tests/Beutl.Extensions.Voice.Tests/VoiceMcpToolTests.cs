@@ -408,7 +408,7 @@ public partial class VoiceMcpToolTests
             Is.EqualTo(Guid.Empty));
     }
 
-    private sealed class Services : IEditorContextServices
+    internal sealed class Services : IEditorContextServices
     {
         public IExtensionProvider ExtensionProvider => throw new NotSupportedException();
         public bool TryGetService<T>([NotNullWhen(true)] out T? service) where T : class

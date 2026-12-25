@@ -98,7 +98,8 @@ public class TtsLoader : Extension
 
     public static Task StaticLoad()
     {
-        VoiceVoxLoader.Value = new VoiceVoxLoader(VoiceVoxComponent.InstallPath, s_notifications);
-        return Task.Run(() => VoiceVoxLoader.Value.Load());
+        var loader = new VoiceVoxLoader(VoiceVoxComponent.InstallPath, s_notifications);
+        VoiceVoxLoader.Value = loader;
+        return Task.Run(loader.Load);
     }
 }

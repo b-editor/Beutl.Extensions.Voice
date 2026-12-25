@@ -155,13 +155,10 @@ public sealed partial class VoiceMcpToolExtension
     private static McpToolResult CancelCoreInstall()
     {
         var installer = VoiceVoxComponentExtension.Installer;
+        bool cancelled = CoreInstallStatus.Describe(installer).State == "installing";
+        // Also one that has just begun and does not say so yet.
+        installer?.Cancel();
         var status = CoreInstallStatus.Describe(installer);
-        bool cancelled = status.State == "installing";
-        if (cancelled)
-        {
-            installer!.Cancel();
-            status = status with { State = "cancelling" };
-        }
         return Json(new
         {
             cancelled, state = status.State, status.IsInstalled, status.IsLoaded,

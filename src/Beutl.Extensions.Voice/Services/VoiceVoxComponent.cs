@@ -21,8 +21,14 @@ internal sealed class VoiceVoxComponent : RuntimeComponent
 
     public static string InstallPath => Path.Combine(BeutlEnvironment.GetHomeDirectoryPath(), "voicevox");
 
-    // Whether the last installation was stopped, for the MCP tools: an agent that waits for it is not to start it again.
-    public bool WasCanceled { get; private set; }
+    // Replaced by tests, which ask no server.
+    internal Func<HttpClient, CancellationToken, Task<RuntimeComponentDownload[]>> FindModelsAsync { get; init; } = AskForModelsAsync;
+
+    private CancellationToken _installation;
+
+    // Whether the installation that runs, or that ran last, was stopped. The MCP tools tell it: an agent that waits for one is not to
+    // start it again then.
+    public bool IsCanceled => _installation.IsCancellationRequested;
 
     public override string Id => ComponentId;
 
@@ -58,24 +64,16 @@ internal sealed class VoiceVoxComponent : RuntimeComponent
 
     public override async Task InstallAsync(RuntimeComponentInstallContext context, CancellationToken cancellationToken)
     {
-        WasCanceled = false;
-        try
-        {
-            string work = context.CreateWorkDirectory(Path.GetDirectoryName(InstallPath)!);
-            string files = await PrepareAsync(context, work, cancellationToken);
-            context.Report("読み込み中");
-            await ReplaceAsync(() => context.MoveIntoPlaceAsync(files, InstallPath, LoadAsync, cancellationToken));
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            WasCanceled = true;
-            throw;
-        }
+        _installation = cancellationToken;
+        string work = context.CreateWorkDirectory(Path.GetDirectoryName(InstallPath)!);
+        string files = await PrepareAsync(context, work, cancellationToken);
+        context.Report("読み込み中");
+        await ReplaceAsync(() => context.MoveIntoPlaceAsync(files, InstallPath, LoadAsync, cancellationToken));
     }
 
     public override Task UninstallAsync(CancellationToken cancellationToken)
     {
-        WasCanceled = false;
+        _installation = default;
         return ReplaceAsync(async () =>
         {
             await RuntimeComponentFiles.DeleteDirectoryAsync(InstallPath, cancellationToken);
@@ -106,7 +104,7 @@ internal sealed class VoiceVoxComponent : RuntimeComponent
     }
 
     // Downloads and unpacks everything into one folder, which is returned.
-    private static async Task<string> PrepareAsync(RuntimeComponentInstallContext context, string work, CancellationToken cancellationToken)
+    private async Task<string> PrepareAsync(RuntimeComponentInstallContext context, string work, CancellationToken cancellationToken)
     {
         Part[] parts = FindParts() ?? throw new PlatformNotSupportedException();
         RuntimeComponentDownload[] models = await FindModelsAsync(context.HttpClient, cancellationToken);
@@ -137,7 +135,13 @@ internal sealed class VoiceVoxComponent : RuntimeComponent
     // long as Core is loaded. When that fails, what was there before is there again, and is loaded again.
     private static async Task ReplaceAsync(Func<Task> change)
     {
-        TtsLoader.VoiceVoxLoader.Value?.Unload();
+        if (TtsLoader.VoiceVoxLoader.Value is { } loader)
+        {
+            // It can still be loading, right after Beutl has started.
+            await loader.InitializationTcs.Task;
+            loader.Unload();
+        }
+
         try
         {
             await change();
@@ -197,7 +201,7 @@ internal sealed class VoiceVoxComponent : RuntimeComponent
             ];
     }
 
-    private static async Task<RuntimeComponentDownload[]> FindModelsAsync(HttpClient httpClient, CancellationToken cancellationToken)
+    private static async Task<RuntimeComponentDownload[]> AskForModelsAsync(HttpClient httpClient, CancellationToken cancellationToken)
     {
         await using Stream stream = await httpClient.GetStreamAsync(
             "https://api.github.com/repos/VOICEVOX/voicevox_vvm/releases?per_page=100", cancellationToken);

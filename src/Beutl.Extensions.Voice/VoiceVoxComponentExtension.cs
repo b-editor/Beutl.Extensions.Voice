@@ -17,7 +17,10 @@ public sealed class VoiceVoxComponentExtension : RuntimeComponentExtension
 
     public override string DisplayName => "テキスト読み上げ";
 
-    public override RuntimeComponent GetComponent() => new VoiceVoxComponent();
+    // Replaced by tests.
+    internal VoiceVoxComponent Component { get; init; } = new();
+
+    public override RuntimeComponent GetComponent() => Component;
 
     public override void Load(IExtensionContext context)
     {

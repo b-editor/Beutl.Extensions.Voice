@@ -88,6 +88,53 @@ public class VoiceVoxComponentTests
     }
 
     [Test]
+    public async Task An_agent_sees_that_an_installation_is_stopped_and_that_it_was()
+    {
+        var stopped = new TaskCompletionSource();
+        using var host = new CoreComponentHost(new VoiceVoxComponent
+        {
+            FindModelsAsync = async (_, token) =>
+            {
+                try { await Task.Delay(Timeout.Infinite, token); }
+                catch (OperationCanceledException) { await stopped.Task; throw; }
+                return [];
+            }
+        });
+        var tools = new VoiceMcpToolExtension();
+        Assert.That(await Call("voice_install_core"), Is.EqualTo("installing"));
+        while (VoiceVoxComponentExtension.Installer!.Status.State != RuntimeComponentState.Installing) await Task.Delay(5);
+        await Task.Delay(50);
+        Assert.That(CoreInstallStatus.Describe(VoiceVoxComponentExtension.Installer).State, Is.EqualTo("installing"));
+
+        Assert.That(await Call("voice_cancel_core_install"), Is.EqualTo("cancelling"));
+        Assert.That(CoreInstallStatus.Describe(VoiceVoxComponentExtension.Installer).State, Is.EqualTo("cancelling"));
+
+        stopped.SetResult();
+        while (VoiceVoxComponentExtension.Installer.Status.IsBusy) await Task.Delay(5);
+        Assert.That(CoreInstallStatus.Describe(VoiceVoxComponentExtension.Installer).State, Is.EqualTo("cancelled"));
+
+        async Task<string?> Call(string tool)
+        {
+            var result = await tools.InvokeAsync(
+                new McpToolCall(tool, JsonSerializer.SerializeToElement(new { }), null, new VoiceMcpToolTests.Services()), CancellationToken.None);
+            return result.StructuredContent!.Value.GetProperty("state").GetString();
+        }
+    }
+
+    [Test]
+    public async Task Each_loader_that_is_offered_ends_its_loading()
+    {
+        _ = TtsLoader.StaticLoad();
+        var first = TtsLoader.VoiceVoxLoader.Value!;
+        _ = TtsLoader.StaticLoad();
+        var second = TtsLoader.VoiceVoxLoader.Value!;
+
+        // An installation waits for the one that is offered, so one that never ended would stop it for good.
+        Assert.That(await Task.WhenAll(first.InitializationTcs.Task, second.InitializationTcs.Task).WaitAsync(TimeSpan.FromSeconds(10)),
+            Is.EqualTo(new[] { false, false }));
+    }
+
+    [Test]
     public async Task What_an_earlier_version_left_is_removed_once_it_is_old()
     {
         string old = Directory.CreateDirectory(Path.Combine(_directory, ".voicevox-1.tmp", "models")).Parent!.FullName;
@@ -123,9 +170,15 @@ public class VoiceVoxComponentTests
         var speech = await VoiceSynthesisService.SynthesizeAsync("こんにちは",
             new VoiceSettings { SpeakerUuid = voice.SpeakerUuid, StyleId = voice.Styles[0].Id }, query: null);
         Assert.That(speech.Wave, Is.Not.Empty);
+        loader.Unload();
 
+        // As right after the start of Beutl, which loads it in the background.
+        _ = TtsLoader.StaticLoad();
+        var loading = TtsLoader.VoiceVoxLoader.Value!;
+        Assert.That(loading.InitializationTcs.Task.IsCompleted, Is.False);
         await installer.UninstallAsync(CancellationToken.None);
-        Assert.That(loader.IsLoaded, Is.False);
+        Assert.That(await loading.InitializationTcs.Task, Is.True);
+        Assert.That(loading.IsLoaded, Is.False);
         Assert.That(Directory.Exists(VoiceVoxComponent.InstallPath), Is.False);
     }
 
@@ -154,9 +207,13 @@ public class VoiceVoxComponentTests
 internal sealed class CoreComponentHost : IExtensionContext, IServiceProvider, IDisposable
 {
     private readonly RuntimeComponentManager _manager = new();
-    private readonly VoiceVoxComponentExtension _extension = new();
+    private readonly VoiceVoxComponentExtension _extension;
 
-    public CoreComponentHost() => _extension.Load(this);
+    public CoreComponentHost(VoiceVoxComponent? component = null)
+    {
+        _extension = new VoiceVoxComponentExtension { Component = component ?? new VoiceVoxComponent() };
+        _extension.Load(this);
+    }
 
     public IServiceProvider Services => this;
 
