@@ -393,6 +393,8 @@ public class ChibiTtsTests
 
         var unreadable = VoiceDictionaryWord.Create(Guid.NewGuid(), [new("何", "ャア", 0)], DictionaryWordType.All[0], 5, compound: false);
         Assert.ThrowsAsync<ArgumentException>(() => VoiceDictionaryService.SaveAsync(engine, null, unreadable));
+        unreadable = VoiceDictionaryWord.Create(Guid.NewGuid(), [new("何", "ーア", 0)], DictionaryWordType.All[0], 5, compound: false);
+        Assert.ThrowsAsync<ArgumentException>(() => VoiceDictionaryService.PreviewAsync(engine, unreadable, Voice()), "It is not said without its start.");
         VoiceEngineStore.Delete(engine.Id);
         Assert.ThrowsAsync<InvalidOperationException>(() => VoiceDictionaryService.LoadAsync(engine));
     }

@@ -28,7 +28,7 @@ public sealed partial class VoiceMcpToolExtension
     // Every Irodori-TTS voice has values of its own, by which its speech is told from other engines', and no other voice has.
     private static VoiceSettings NormalizeVoice(VoiceSettings voice)
     {
-        bool isIrodori = VoiceEngineStore.Load().Any(engine => engine.Id == voice.EngineId && engine.IsIrodoriTts);
+        bool isIrodori = voice.IsLocalIrodoriTts || VoiceEngineStore.Load().Any(engine => engine.Id == voice.EngineId && engine.IsIrodoriTts);
         return (voice with { Irodori = isIrodori ? voice.Irodori ?? new() : null }).WithSupportedTuning();
     }
 

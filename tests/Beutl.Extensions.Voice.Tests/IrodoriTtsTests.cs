@@ -161,21 +161,28 @@ public class IrodoriTtsTests
     }
 
     [AvaloniaTest]
-    public async Task A_download_that_stalls_goes_on_with_another_connection()
+    public async Task A_download_that_breaks_off_goes_on_with_another_connection()
     {
+        const int part = 1 << 18;
         using var program = new IrodoriTestProgram(stallSeconds: 1);
-        program.Server.Stalls = new([1 << 18, 0, 1 << 18]);
+        program.Server.Cuts = new([(part, false), (0, true), (part, true)]);
         await program.Install();
         Assert.That(program.Server.Requests, Is.EqualTo(new[]
         {
-            "speech.zip", "irodori.gguf", $"irodori.gguf from {1 << 18}", $"irodori.gguf from {1 << 18}", $"irodori.gguf from {1 << 19}"
+            "speech.zip", "irodori.gguf", $"irodori.gguf from {part}", $"irodori.gguf from {part}", $"irodori.gguf from {2 * part}"
         }));
 
-        program.Server.Stalls = new([0, 0, 0]);
-        var given = await IrodoriTestProgram.Installer.InstallAsync(reinstall: true, default);
-        Assert.That((given.Failure?.Kind, given.Failure?.Host), Is.EqualTo((RuntimeComponentFailureKind.Stalled, "127.0.0.1")), "Nothing came three times.");
+        await Fails(RuntimeComponentFailureKind.Stalled, (0, true), (0, true), (0, true));
+        await Fails(RuntimeComponentFailureKind.Damaged, ((1 << 20) + 1, true));
         Assert.That(Leftovers(), Is.Empty);
         await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null);
+
+        async Task Fails(RuntimeComponentFailureKind kind, params (int, bool)[] cuts)
+        {
+            program.Server.Cuts = new(cuts);
+            var result = await IrodoriTestProgram.Installer.InstallAsync(reinstall: true, default);
+            Assert.That(result.Failure?.Kind, Is.EqualTo(kind), result.Failure?.Message);
+        }
     }
 
     // Beutl's settings ask the installer and its component, as here.
@@ -289,12 +296,21 @@ public class IrodoriTtsTests
         Assert.That(((string?)program.Requests[0]["name"], (string?)program.Requests[0]["path"]), Is.EqualTo(("voice1", kept)));
         Assert.That(((string?)program.Requests[1]["voice"], program.Requests[1]["voice_caption"]), Is.EqualTo(("voice1", (JsonNode?)null)));
 
+        // What was heard is added as it was, but not once another recording has the name.
+        await model.SynthesizePreview(model.Text.Value, IrodoriTtsServerTests.VoiceRequest(model));
+        await model.Generate();
+        Assert.That(program.Requests.Count(request => (string?)request["type"] == "synthesize"), Is.EqualTo(3));
+        await model.DeleteReference();
+        await model.AddReference(recording);
+        await model.Generate();
+        Assert.That(program.Requests.Count(request => (string?)request["type"] == "synthesize"), Is.EqualTo(4));
+
         // The same name again is another voice, and a file that changed is not the one that was added.
         await model.AddReference(recording);
         Assert.That(model.SelectedVoice.Value!.Name, Is.EqualTo("案内役 2"));
         File.WriteAllBytes(kept, VoiceWave.Create(new float[96000], 48000));
         await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice("案内役"), null);
-        Assert.That((string?)program.Requests[^1]["voice"], Is.EqualTo("voice2"));
+        Assert.That((string?)program.Requests[^1]["voice"], Is.EqualTo("voice3"));
 
         await model.DeleteReference();
         Assert.That((model.Message.Value, model.SelectedVoice.Value!.SpeakerUuid), Is.EqualTo(("参照音声を削除しました。", "none")));
@@ -474,6 +490,11 @@ public class IrodoriTtsTests
         });
         Assert.That(editor.Scene.Children.Single().Name.Value, Is.EqualTo("こんにちは。"));
         Assert.That((string?)program.Requests[^1]["voice_caption"], Is.EqualTo("低い声"));
+
+        // Its options are its own, whether it is registered or not.
+        VoiceEngineStore.Delete("irodori-tts");
+        await Invoke("voice_generate", new { text = "こんにちは。", voice = new { engineId = "irodori-tts", speakerUuid = "none", styleId = 0, irodori = new { seed = 8 } } });
+        Assert.That((int?)program.Requests[^1]["seed"], Is.EqualTo(8));
     }
 
     [Test]

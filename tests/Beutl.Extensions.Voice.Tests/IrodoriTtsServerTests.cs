@@ -217,7 +217,7 @@ public class IrodoriTtsServerTests
     }
 
     // The settings as the tab asks for them.
-    private static VoiceSettings VoiceRequest(TtsTabViewModel model)
+    internal static VoiceSettings VoiceRequest(TtsTabViewModel model)
     {
         var state = new JsonObject();
         model.WriteToJson(state);

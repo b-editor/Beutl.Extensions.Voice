@@ -15,6 +15,7 @@ using Beutl.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Reactive.Bindings;
+using Reactive.Bindings.Extensions;
 
 namespace Beutl.Extensions.Voice.ViewModels;
 
@@ -54,6 +55,8 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
         Subtitles.Refresh();
         WebVoices = new WebVoiceAssignmentsViewModel(_scene, templates: templates);
         InitializePresets();
+        // The same name can stand for another recording by now, or the same connection for another server.
+        Engines.Subscribe(_ => _previewed = null).AddTo(_subscriptions);
         Script = new ScriptImportViewModel(editorContext,
             (text, settings) => synthesize(text, settings, null));
     }

@@ -22,6 +22,13 @@ internal static class VoiceDictionaryService
     public static bool IsAivis(VoiceEngineConnection engine) =>
         string.Equals(engine.EngineUuid, VoiceEngineCapabilities.AivisSpeechUuid, StringComparison.OrdinalIgnoreCase);
 
+    // Of a word for Chibi-TTS.
+    private static void RequireReadable(VoiceDictionaryWord word)
+    {
+        if (word.Phrases is not [var phrase] || !ChibiUserDictionary.IsReadable(phrase))
+            throw new ArgumentException("Chibi-TTSでは読めない表記または読みです。");
+    }
+
     private static void RequireConnection(VoiceEngineConnection engine)
     {
         if (engine.IsCore) return;
@@ -129,8 +136,7 @@ internal static class VoiceDictionaryService
         }
         else if (engine.IsChibiTts)
         {
-            if (word.Phrases is not [var phrase] || !ChibiUserDictionary.IsReadable(phrase))
-                throw new ArgumentException("Chibi-TTSでは読めない表記または読みです。");
+            RequireReadable(word);
             savedId = id ?? word.Id;
             ChibiUserDictionary.Change(words => words[savedId.ToString()] = word.Data.DeepClone());
         }
@@ -287,7 +293,11 @@ internal static class VoiceDictionaryService
                 return JsonSerializer.Deserialize<AudioQueryModel>(json!)!;
             }, cancellationToken);
         }
-        else if (engine.IsChibiTts) query = ChibiUserDictionary.CreateQuery(word.Phrases[0]);
+        else if (engine.IsChibiTts)
+        {
+            RequireReadable(word);
+            query = ChibiUserDictionary.CreateQuery(word.Phrases[0]);
+        }
         else
         {
             query = await HttpVoiceEngine.CreateQueryAsync(engine, text, settings.StyleId, cancellationToken);
