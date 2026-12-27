@@ -275,6 +275,31 @@ public class SubtitleTests
         Assert.That(body.Text.Value, Is.EqualTo(controller.Text.Value), model.Message.Value);
     }
 
+    // Beutl lets nothing into a locked group, although the rows it holds are not locked themselves.
+    [AvaloniaTest]
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Script_is_not_put_into_a_locked_group(bool subtitles)
+    {
+        using var editor = Editor();
+        var group = new Element { Start = { Value = At(0) }, Length = { Value = At(100) }, IsLocked = { Value = true } };
+        group.AddObject(new PortalObject { Count = { Value = 2 } });
+        group.AddObject(new DrawableGroup());
+        editor.Scene.AddChild(group, ElementOverlapHandling.Allow, true);
+        var preset = Preset() with { Subtitle = subtitles ? VoiceSubtitles.Default(editor.Scene) : null };
+        using var model = new ScriptImportViewModel(editor, Synthesize);
+        model.FirstLayer.Value = 1;
+        model.RawText.Value = "案内役: こんにちは。";
+        model.ImportText();
+        model.Speakers[0].SelectedPreset.Value = preset;
+        model.IsVoiceVoxInstalled.Value = true;
+        await model.Generate();
+        var added = editor.Scene.Children.Where(x => x != group).Select(x => x.ZIndex.Value).Order().ToArray();
+        // Speech with a caption moves below the group; speech alone keeps the layer asked for, so it is refused.
+        Assert.That(added, Is.EqualTo(subtitles ? new[] { 3, 4 } : []), model.Message.Value);
+        if (!subtitles) Assert.That(model.Message.Value, Does.Contain("レイヤー 1 はロックされています。"));
+    }
+
     [AvaloniaTest]
     [TestCase(false, true, false)]
     [TestCase(true, true, false)]
