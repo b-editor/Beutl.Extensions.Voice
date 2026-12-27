@@ -39,6 +39,8 @@ internal sealed class DownloadServer : IDisposable
     // The next answers with the last of the files bring only so many bytes, or zeros after its end, and do not say how many there
     // are. Then they end as if that was all, or nothing more arrives.
     public Queue<(int Bytes, bool Ends)> Cuts { get; set; } = [];
+    // Whether every answer has the whole file.
+    public bool IgnoresRange { get; set; }
     // While this is not completed, the answer with the last of the files stops in the middle.
     public TaskCompletionSource? Hold { get; set; }
 
@@ -55,6 +57,7 @@ internal sealed class DownloadServer : IDisposable
         if (Damaged == name) body = body.Reverse().ToArray();
         int from = context.Request.Headers["Range"] is { } range ? int.Parse(range["bytes=".Length..^1]) : 0;
         Requests.Add(from == 0 ? name : $"{name} from {from}");
+        if (IgnoresRange) from = 0;
         if (from > 0) context.Response.StatusCode = 206;
         var rest = body.AsMemory(from);
         try

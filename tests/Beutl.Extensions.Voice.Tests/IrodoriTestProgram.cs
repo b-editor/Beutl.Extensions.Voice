@@ -56,7 +56,7 @@ internal sealed class IrodoriTestProgram : IDisposable
             Component = new()
             {
                 FindProgram = () => isSupported ? Server.File(IsBroken ? BrokenArchive : Archive) : null, Model = Server.File(ModelName),
-                StallTimeout = TimeSpan.FromSeconds(stallSeconds)
+                StallTimeout = TimeSpan.FromSeconds(stallSeconds), RetryDelay = TimeSpan.FromMilliseconds(10)
             }
         });
     }

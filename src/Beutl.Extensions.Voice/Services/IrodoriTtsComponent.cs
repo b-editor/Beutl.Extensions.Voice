@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -31,6 +32,9 @@ internal sealed class IrodoriTtsComponent : EngineComponent
 
     // How long the server may send nothing of the model, as in Beutl's own downloads.
     internal TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
+    // How long to wait before it is asked again, and as much longer after each failure.
+    internal TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
 
     public override string Id => ComponentId;
 
@@ -79,18 +83,25 @@ internal sealed class IrodoriTtsComponent : EngineComponent
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, useAsync: true))
         {
+            long furthest = 0;
             int failures = 0;
             while (file.Length < size)
             {
-                long start = file.Length;
                 using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 stall.CancelAfter(StallTimeout);
                 try
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Get, Model.Url) { Headers = { Range = new RangeHeaderValue(start, null) } };
+                    using var request = new HttpRequestMessage(HttpMethod.Get, Model.Url) { Headers = { Range = new RangeHeaderValue(file.Length, null) } };
                     using HttpResponseMessage response = await context.HttpClient
                         .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stall.Token);
                     response.EnsureSuccessStatusCode();
+                    // The whole file comes from a server, or through a proxy, that does not go on from there.
+                    if (response.StatusCode != HttpStatusCode.PartialContent)
+                    {
+                        file.SetLength(0);
+                        hash.GetHashAndReset();
+                    }
+
                     await using Stream source = await response.Content.ReadAsStreamAsync(stall.Token);
                     for (int read; (read = await source.ReadAsync(buffer, stall.Token)) > 0;)
                     {
@@ -112,8 +123,9 @@ internal sealed class IrodoriTtsComponent : EngineComponent
                     && ex is OperationCanceledException or IOException or HttpRequestException)
                 {
                     s_logger.LogWarning(ex, "The download of {Url} broke off at {Bytes} bytes", Model.Url, file.Length);
-                    // A connection that brought something is worth another one, and without anything the network can just be coming back.
-                    failures = file.Length > start ? 0 : failures + 1;
+                    // A connection that got further is worth another one, and when none does the network can just be coming back.
+                    failures = file.Length > furthest ? 0 : failures + 1;
+                    furthest = Math.Max(furthest, file.Length);
                     if (failures == 3)
                     {
                         // What the server answered, or the disk.
@@ -123,7 +135,7 @@ internal sealed class IrodoriTtsComponent : EngineComponent
                             Kind = RuntimeComponentFailureKind.Stalled, Host = new Uri(Model.Url).Host,
                         };
                     }
-                    await Task.Delay(TimeSpan.FromSeconds(failures + 1), cancellationToken);
+                    await Task.Delay(RetryDelay * (failures + 1), cancellationToken);
                 }
             }
         }

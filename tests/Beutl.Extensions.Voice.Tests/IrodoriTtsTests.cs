@@ -172,16 +172,19 @@ public class IrodoriTtsTests
             "speech.zip", "irodori.gguf", $"irodori.gguf from {part}", $"irodori.gguf from {part}", $"irodori.gguf from {2 * part}"
         }));
 
-        await Fails(RuntimeComponentFailureKind.Stalled, (0, true), (0, true), (0, true));
-        await Fails(RuntimeComponentFailureKind.Damaged, ((1 << 20) + 1, true));
+        await Reinstall(RuntimeComponentFailureKind.Stalled, (0, true), (0, true), (0, true));
+        await Reinstall(RuntimeComponentFailureKind.Damaged, ((1 << 20) + 1, true));
+        program.Server.IgnoresRange = true;
+        await Reinstall(null, (part, true));
+        await Reinstall(RuntimeComponentFailureKind.Stalled, (part, true), (part, true), (part, true), (part, true));
         Assert.That(Leftovers(), Is.Empty);
         await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null);
 
-        async Task Fails(RuntimeComponentFailureKind kind, params (int, bool)[] cuts)
+        async Task Reinstall(RuntimeComponentFailureKind? failure, params (int, bool)[] cuts)
         {
             program.Server.Cuts = new(cuts);
             var result = await IrodoriTestProgram.Installer.InstallAsync(reinstall: true, default);
-            Assert.That(result.Failure?.Kind, Is.EqualTo(kind), result.Failure?.Message);
+            Assert.That(result.Failure?.Kind, Is.EqualTo(failure), result.Failure?.Message);
         }
     }
 
