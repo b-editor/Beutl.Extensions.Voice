@@ -32,9 +32,12 @@ internal sealed class DownloadServer : IDisposable
         });
     }
 
-    // The names of what was asked for.
+    // What was asked for, as "name" or "name from offset".
     public List<string> Requests { get; } = [];
-    public bool Damaged { get; set; }
+    // The name of a file that comes with another content.
+    public string? Damaged { get; set; }
+    // The next answers with the last of the files send no more after so many bytes, on a connection that stays open.
+    public Queue<int> Stalls { get; set; } = [];
     // While this is not completed, the answer with the last of the files stops in the middle.
     public TaskCompletionSource? Hold { get; set; }
 
@@ -48,12 +51,20 @@ internal sealed class DownloadServer : IDisposable
     {
         string name = context.Request.Url!.AbsolutePath.TrimStart('/');
         byte[] body = _files[name];
-        if (Damaged) body = body.Reverse().ToArray();
-        Requests.Add(name);
-        var rest = body.AsMemory();
+        if (Damaged == name) body = body.Reverse().ToArray();
+        int from = context.Request.Headers["Range"] is { } range ? int.Parse(range["bytes=".Length..^1]) : 0;
+        Requests.Add(from == 0 ? name : $"{name} from {from}");
+        if (from > 0) context.Response.StatusCode = 206;
+        var rest = body.AsMemory(from);
         context.Response.ContentLength64 = rest.Length;
         try
         {
+            if (name == _files.Keys.Last() && Stalls.TryDequeue(out int length))
+            {
+                await context.Response.OutputStream.WriteAsync(rest[..length]);
+                await context.Response.OutputStream.FlushAsync();
+                return;
+            }
             if (Hold is { } hold && name == _files.Keys.Last())
             {
                 // In two steps, as Beutl tells the progress every tenth of a second.

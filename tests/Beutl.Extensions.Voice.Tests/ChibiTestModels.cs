@@ -30,7 +30,7 @@ internal sealed class ChibiTestModels : IDisposable
     }
 
     public int Requests => _server.Requests.Count;
-    public bool Damaged { get => _server.Damaged; set => _server.Damaged = value; }
+    public bool Damaged { get => _server.Damaged != null; set => _server.Damaged = value ? "words.tsv" : null; }
 
     public async Task<Models.VoiceEngineConnection> Install()
     {

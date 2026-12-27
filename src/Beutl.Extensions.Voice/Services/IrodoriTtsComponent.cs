@@ -1,6 +1,12 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Beutl.Extensions.Voice.Models;
+using Beutl.Logging;
 using Beutl.RuntimeComponents;
+using Microsoft.Extensions.Logging;
 
 namespace Beutl.Extensions.Voice.Services;
 
@@ -13,6 +19,8 @@ internal sealed class IrodoriTtsComponent : EngineComponent
 
     private const string ProgramVersion = "0.20.1";
 
+    private static readonly ILogger s_logger = Log.CreateLogger<IrodoriTtsComponent>();
+
     // The program for this computer, or null where there is none. Replaced by tests, as the model is.
     internal Func<RuntimeComponentDownload?> FindProgram { get; init; } = FindReleasedProgram;
 
@@ -20,6 +28,9 @@ internal sealed class IrodoriTtsComponent : EngineComponent
     internal RuntimeComponentDownload Model { get; init; } = VoiceVoxComponent.CreateDownload(
         "https://huggingface.co/sakasegawa/Irodori-TTS-v5-Small-PDD-4step-GGUF/resolve/555e378bc9b97d75ea17888bfc2c03dcd256d479/Irodori-TTS-1.3B-PDD-4step-v5-Q8_0.gguf",
         1759757216, "33b87bec3b9bcc7d777b7ecdaebd2b987584883098e119949f9aaf40cb3ad25d");
+
+    // How long the server may send nothing of the model, as in Beutl's own downloads.
+    internal TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     public override string Id => ComponentId;
 
@@ -56,7 +67,69 @@ internal sealed class IrodoriTtsComponent : EngineComponent
                 IrodoriTtsEngine.ProgramIn(files), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
-        await context.DownloadAsync(Model, IrodoriTtsEngine.ModelIn(files), cancellationToken);
+        await DownloadModelAsync(context, IrodoriTtsEngine.ModelIn(files), cancellationToken);
+    }
+
+    // Beutl's own download gives a file up when nothing arrives any more, and begins it again the next time. With the 1.8 GB of the
+    // model that happens too often, so this one goes on from there with another connection.
+    private async Task DownloadModelAsync(RuntimeComponentInstallContext context, string path, CancellationToken cancellationToken)
+    {
+        long size = Model.Size!.Value, before = DownloadSize - size, reportedAt = 0;
+        byte[] buffer = new byte[1 << 17];
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, useAsync: true))
+        {
+            int failures = 0;
+            while (file.Length < size)
+            {
+                long start = file.Length;
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                stall.CancelAfter(StallTimeout);
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, Model.Url) { Headers = { Range = new RangeHeaderValue(start, null) } };
+                    using HttpResponseMessage response = await context.HttpClient
+                        .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stall.Token);
+                    response.EnsureSuccessStatusCode();
+                    await using Stream source = await response.Content.ReadAsStreamAsync(stall.Token);
+                    for (int read; (read = await source.ReadAsync(buffer, stall.Token)) > 0;)
+                    {
+                        stall.CancelAfter(StallTimeout);
+                        await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                        hash.AppendData(buffer, 0, read);
+                        if (Stopwatch.GetElapsedTime(reportedAt) < TimeSpan.FromMilliseconds(100)) continue;
+                        reportedAt = Stopwatch.GetTimestamp();
+                        context.Report(new RuntimeComponentProgress(RuntimeComponentInstallStage.Downloading, before + file.Length, DownloadSize));
+                    }
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested
+                    && ex is OperationCanceledException or IOException or HttpRequestException)
+                {
+                    s_logger.LogWarning(ex, "The download of {Url} broke off at {Bytes} bytes", Model.Url, file.Length);
+                    // A connection that brought something is worth another one, and without anything the network can just be coming back.
+                    failures = file.Length > start ? 0 : failures + 1;
+                    if (failures == 3)
+                    {
+                        // What the server answered, or the disk.
+                        if (ex is not (OperationCanceledException or HttpIOException or { InnerException: SocketException })) throw;
+                        throw new RuntimeComponentException($"The server stopped sending {Model.Url}.", ex)
+                        {
+                            Kind = RuntimeComponentFailureKind.Stalled, Host = new Uri(Model.Url).Host,
+                        };
+                    }
+                    await Task.Delay(TimeSpan.FromSeconds(failures), cancellationToken);
+                }
+            }
+        }
+
+        string checksum = $"SHA256 {Convert.ToHexStringLower(hash.GetHashAndReset())}";
+        if (checksum != Model.Checksum!.ToString())
+        {
+            throw new RuntimeComponentException($"The checksum of the file from {Model.Url} is {checksum}, not the expected {Model.Checksum}.")
+            {
+                Kind = RuntimeComponentFailureKind.Damaged,
+            };
+        }
     }
 
     protected override Task ReplaceAsync(Func<Task> change, CancellationToken cancellationToken)

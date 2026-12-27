@@ -128,7 +128,7 @@ AquesTalkPlayer for Mac 1.0.2 で、プリセットの読み込み・音声生�
 [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) は、声や話し方を文章で指定したり、録音した声で読み上げたりできる音声合成モデルです。
 [speech.cpp](https://github.com/nyosegawa/speech.cpp) を使い、このパソコンのGPU（ない場合はCPU）で音声を生成します。サーバーやPythonの準備は不要です。
 
-1. 「テキスト読み上げ」タブの「設定」を開き、「Irodori-TTS」の「ダウンロードして使う」を押します。GitHubからspeech.cppを、Hugging Faceからモデルをダウンロードします（合計で約1.8 GB）。画面を離れてもダウンロードは続きます。「中止」を押すか接続が切れると、次は最初からダウンロードします。
+1. 「テキスト読み上げ」タブの「設定」を開き、「Irodori-TTS」の「ダウンロードして使う」を押します。GitHubからspeech.cppを、Hugging Faceからモデルをダウンロードします（合計で約1.8 GB）。画面を離れてもダウンロードは続き、接続が途切れたときは続きから受信します。「中止」を押すと、次は最初からダウンロードします。
 2. 「読み上げ」で話者を選んで試聴・追加します。ダウンロードした後は、インターネット接続は不要です。
 
 | 動作環境 | 使うGPU |
@@ -156,7 +156,7 @@ Irodori-TTSの声は、VOICEVOX系のエンジンと次の点が異なります�
 他人の声を本人の同意なく再現しないなど、[モデルの利用上の制限](https://huggingface.co/Aratako/Irodori-TTS-v5-Small#license--ethical-restrictions)に従ってください。
 
 モデルは、Irodori-TTS-v5-SmallをDeNAが高速化した [PDD-4step](https://huggingface.co/dena-ai/Irodori-TTS-v5-Small-PDD-4step) の[8ビット版](https://huggingface.co/sakasegawa/Irodori-TTS-v5-Small-PDD-4step-GGUF)です。公式の実装とは、同じシードでも異なる音声になります。公式の実装が音声に入れる電子透かしは入りません。
-macOS（Apple M3）で、生成・参照音声・話速・同じシードでの再現を確認しています。
+macOS（Apple M3）、Windows（AMDの内蔵GPU）、Linux（GPUなし）で、生成・参照音声・話速・同じシードでの再現を確認しています。
 
 #### Irodori-TTS-Server に接続する
 

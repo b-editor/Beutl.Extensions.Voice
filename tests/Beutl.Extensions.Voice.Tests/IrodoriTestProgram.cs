@@ -10,7 +10,8 @@ namespace Beutl.Extensions.Voice.Tests;
 // script change what it does.
 internal sealed class IrodoriTestProgram : IDisposable
 {
-    private const string Archive = "speech.zip", BrokenArchive = "broken.zip", ModelName = "irodori.gguf";
+    public const string ModelName = "irodori.gguf";
+    private const string Archive = "speech.zip", BrokenArchive = "broken.zip";
     private const string Script = """
         #!/bin/sh
         cd "$(dirname "$0")"
@@ -44,7 +45,7 @@ internal sealed class IrodoriTestProgram : IDisposable
 
     private readonly ComponentHost _host;
 
-    public IrodoriTestProgram(bool isSupported = true)
+    public IrodoriTestProgram(bool isSupported = true, int stallSeconds = 30)
     {
         var model = new byte[1 << 20];
         new Random(2).NextBytes(model);
@@ -52,7 +53,11 @@ internal sealed class IrodoriTestProgram : IDisposable
         IrodoriTtsEngine.Reset();
         _host = new(new IrodoriTtsComponentExtension
         {
-            Component = new() { FindProgram = () => isSupported ? Server.File(IsBroken ? BrokenArchive : Archive) : null, Model = Server.File(ModelName) }
+            Component = new()
+            {
+                FindProgram = () => isSupported ? Server.File(IsBroken ? BrokenArchive : Archive) : null, Model = Server.File(ModelName),
+                StallTimeout = TimeSpan.FromSeconds(stallSeconds)
+            }
         });
     }
 

@@ -85,7 +85,7 @@ public class IrodoriTtsTests
     public async Task Settings_page_installs_tries_and_registers_it()
     {
         using var program = new IrodoriTestProgram();
-        program.Server.Damaged = true;
+        program.Server.Damaged = IrodoriTestProgram.ModelName;
         using var model = new LocalEngineSetupViewModel(Known);
         await model.Refresh();
         var entry = model.Engines.Single();
@@ -101,7 +101,7 @@ public class IrodoriTtsTests
         var missing = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null));
         Assert.That(missing!.Message, Does.Contain("「設定」"));
 
-        program.Server.Damaged = false;
+        program.Server.Damaged = null;
         Assert.That(await model.Use(entry), Is.True, entry.Status.Value);
         Assert.That((entry.Status.Value, entry.ActionText.Value, entry.CanUse.Value, entry.IsInstalling.Value, entry.IsRegistered.Value),
             Is.EqualTo(("使用できます。", "読み上げで使う", true, false, true)));
@@ -158,6 +158,24 @@ public class IrodoriTtsTests
             Assert.That(VoiceEngineStore.Load().Single().IsLocalIrodoriTts, Is.True);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaTest]
+    public async Task A_download_that_stalls_goes_on_with_another_connection()
+    {
+        using var program = new IrodoriTestProgram(stallSeconds: 1);
+        program.Server.Stalls = new([1 << 18, 0, 1 << 18]);
+        await program.Install();
+        Assert.That(program.Server.Requests, Is.EqualTo(new[]
+        {
+            "speech.zip", "irodori.gguf", $"irodori.gguf from {1 << 18}", $"irodori.gguf from {1 << 18}", $"irodori.gguf from {1 << 19}"
+        }));
+
+        program.Server.Stalls = new([0, 0, 0]);
+        var given = await IrodoriTestProgram.Installer.InstallAsync(reinstall: true, default);
+        Assert.That((given.Failure?.Kind, given.Failure?.Host), Is.EqualTo((RuntimeComponentFailureKind.Stalled, "127.0.0.1")), "Nothing came three times.");
+        Assert.That(Leftovers(), Is.Empty);
+        await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null);
     }
 
     // Beutl's settings ask the installer and its component, as here.
