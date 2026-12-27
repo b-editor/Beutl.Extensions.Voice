@@ -25,10 +25,10 @@ internal static class VoiceScriptService
         var start = MediaTime.FromSeconds(startSeconds);
         var gap = MediaTime.FromSeconds(gapSeconds);
         var requests = Prepare();
+        var elements = new List<Element>();
         CheckLayers();
         _ = VoiceSynthesisService.GetOutputDirectory(scene);
         var paths = new List<string>();
-        var elements = new List<Element>();
         bool committed = false;
         try
         {
@@ -99,9 +99,12 @@ internal static class VoiceScriptService
         void CheckLayers()
         {
             // Subtitle pairs use the planner's available-layer search; plain audio keeps its explicit layer.
-            foreach (int layer in requests.Where(request => request.Line.Preset.LipSync == null).GroupBy(request => request.Layer)
-                         .Where(group => group.All(request => request.Line.Preset.Subtitle == null)).Select(group => group.Key))
-                if (scene.IsLayerLocked(layer)) throw new InvalidOperationException($"レイヤー {layer} はロックされています。");
+            // A locked group shows only once the speech, and with it its time, is known.
+            foreach (var kept in requests.Select((request, index) => (request, index))
+                         .Where(x => x.request.Line.Preset.LipSync == null).GroupBy(x => x.request.Layer)
+                         .Where(group => group.All(x => x.request.Line.Preset.Subtitle == null)))
+                if (scene.IsLayerLocked(kept.Key) || kept.Any(x => x.index < elements.Count && scene.IsElementLocked(elements[x.index])))
+                    throw new InvalidOperationException($"レイヤー {kept.Key} はロックされています。");
         }
     }
 
