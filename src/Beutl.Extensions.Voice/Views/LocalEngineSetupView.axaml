@@ -34,8 +34,8 @@
                                 </Border>
                             </Grid>
                             <TextBlock Text="{Binding Status.Value}" FontSize="12" TextWrapping="Wrap" />
-                            <ProgressBar x:Name="DownloadProgressBar" Height="3" Maximum="1" Value="{Binding DownloadProgress.Value}"
-                                         IsVisible="{Binding IsDownloading.Value}" />
+                            <ProgressBar x:Name="InstallProgressBar" Height="3" Maximum="1" Value="{Binding Progress.Value}"
+                                         IsIndeterminate="{Binding IsIndeterminate.Value}" IsVisible="{Binding IsInstalling.Value}" />
                             <TextBlock Text="{Binding Engine.Url, StringFormat='接続先: {0}'}" FontSize="12"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
                                        IsVisible="{Binding Engine.Url, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -45,8 +45,8 @@
                             <WrapPanel Orientation="Horizontal">
                                 <Button x:Name="UseEngineButton" Content="{Binding ActionText.Value}" IsEnabled="{Binding CanUse.Value}"
                                         Click="UseEngineClick" Classes="accent" Margin="0,0,8,4" />
-                                <Button x:Name="CancelDownloadButton" Content="中止" Command="{Binding CancelDownload}" Margin="0,0,8,4"
-                                        IsVisible="{Binding IsDownloading.Value}" ToolTip.Tip="次は続きからダウンロードします" />
+                                <Button x:Name="CancelInstallationButton" Content="中止" Command="{Binding CancelInstallation}" Margin="0,0,8,4"
+                                        IsVisible="{Binding IsInstalling.Value}" />
                                 <Button x:Name="SelectApplicationButton" Content="アプリの場所を指定…" Click="SelectApplicationClick" Margin="0,0,0,4"
                                         IsVisible="{Binding Engine.HasApplication}"
                                         ToolTip.Tip="見つからないときや、別の場所のアプリを使うときに指定します" />

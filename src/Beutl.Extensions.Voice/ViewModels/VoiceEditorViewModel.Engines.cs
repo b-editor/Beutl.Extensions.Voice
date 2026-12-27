@@ -218,7 +218,7 @@ public partial class VoiceEditorViewModel
         {
             VoiceEngineStore.Delete(engine.Id);
             Message.Value = (engine.IsHttp || engine.IsAquesTalkPlayer ? "接続先を削除しました。"
-                : $"エンジンの登録を削除しました。ダウンロードしたファイルは {engine.ApplicationPath} に残っています。") + "既存の音声とプリセットは保持されます。";
+                : "エンジンの登録を削除しました。ダウンロードしたファイルは、Beutlの「設定」の「追加コンポーネント」からアンインストールできます。") + "既存の音声とプリセットは保持されます。";
         }
         catch (Exception ex) { Message.Value = $"接続先を削除できませんでした: {ex.Message}"; }
     }

@@ -1,19 +1,25 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text.Json;
+using Beutl.RuntimeComponents;
 using Microsoft.Win32;
 
 namespace Beutl.Extensions.Voice.Services;
 
 // An engine with a VOICEVOX-compatible HTTP API at Url; AquesTalkPlayer, which speaks through its command line and has no URL;
-// or Irodori-TTS or Chibi-TTS, which this extension downloads and speaks itself (see DownloadedEngine). Key is the stable name
-// MCP tools use; DownloadUrl is where a missing application is obtained, or where the downloaded model is described.
+// or Irodori-TTS or Chibi-TTS, which this extension speaks itself (see EngineComponent). Key is the stable name MCP tools use;
+// DownloadUrl is where a missing application is obtained, or where the downloaded model is described.
 public sealed record LocalVoiceEngine(
     string Name, string ApplicationName, string Url, bool IsAquesTalkPlayer = false,
     string Key = "", string DownloadUrl = "", bool IsIrodoriTts = false, bool IsChibiTts = false)
 {
     // Whether it is an application that the user installs.
     public bool HasApplication => !IsIrodoriTts && !IsChibiTts;
+
+    // What installs an engine that is not one.
+    internal RuntimeComponentInstaller GetInstaller() =>
+        (IsIrodoriTts ? IrodoriTtsComponentExtension.Installer : ChibiTtsComponentExtension.Installer)
+        ?? throw new InvalidOperationException($"{Name}をインストールする拡張機能が読み込まれていません。");
 
     internal string Kind => IsAquesTalkPlayer ? "aquestalkplayer" : IsChibiTts ? "chibi-tts" : IsIrodoriTts ? "irodori-tts" : "http";
 }

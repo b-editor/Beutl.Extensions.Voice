@@ -19,6 +19,7 @@ using Beutl.Extensions.Voice.Services.Chibi;
 using Beutl.Extensions.Voice.ViewModels;
 using Beutl.Extensions.Voice.Views;
 using Beutl.ProjectSystem;
+using Beutl.RuntimeComponents;
 
 namespace Beutl.Extensions.Voice.Tests;
 
@@ -271,7 +272,7 @@ public class ChibiTtsTests
     }
 
     [AvaloniaTest]
-    public async Task Settings_page_downloads_checks_and_registers_the_models()
+    public async Task Settings_page_installs_and_registers_the_models()
     {
         using var models = new ChibiTestModels { Damaged = true };
         using var model = new LocalEngineSetupViewModel(LocalVoiceEngines.Known.Where(engine => engine.IsChibiTts));
@@ -283,31 +284,34 @@ public class ChibiTtsTests
         Assert.That(models.Requests, Is.Zero, "Searching downloads nothing.");
 
         Assert.That(await model.Use(entry), Is.False);
-        Assert.That(entry.Status.Value, Does.Contain("壊れています"));
+        Assert.That(entry.Status.Value, Does.StartWith("インストールできませんでした: "));
         Assert.That(VoiceEngineStore.Load(), Is.Empty);
-        Assert.That(Directory.GetFiles(ChibiTtsEngine.ModelDirectory), Is.Empty);
+        Assert.That(Directory.Exists(ChibiTtsEngine.InstallPath), Is.False);
         var missing = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("雨", Voice(), null));
         Assert.That(missing!.Message, Does.Contain("「設定」"));
 
         models.Damaged = false;
-        Assert.That(await model.Use(entry), Is.True, model.Message.Value);
+        Assert.That(await model.Use(entry), Is.True, entry.Status.Value);
         var saved = VoiceEngineStore.Load().Single();
         Assert.That(saved.Id, Is.EqualTo("chibi-tts"));
         Assert.That(model.SelectedConnection!.Id, Is.EqualTo(saved.Id));
-        Assert.That(saved.Location, Is.EqualTo(ChibiTtsEngine.ModelDirectory));
+        Assert.That(saved.Location, Is.EqualTo(ChibiTtsEngine.InstallPath));
         Assert.That((saved.Capabilities.EditAccent, saved.Capabilities.EditPitch), Is.EqualTo((true, false)));
         Assert.That(entry.ActionText.Value, Is.EqualTo("読み上げで使う"));
 
         int requests = models.Requests;
         Assert.That(await model.Use(entry), Is.True);
         Assert.That(models.Requests, Is.EqualTo(requests), "What is there is not downloaded again.");
-        string words = Path.Combine(ChibiTtsEngine.ModelDirectory, "words.tsv");
-        byte[] original = File.ReadAllBytes(words);
-        File.WriteAllBytes(words, new byte[original.Length]);
-        Assert.That(await model.Use(entry), Is.True);
-        Assert.That(models.Requests, Is.EqualTo(requests + 1), "Only the damaged file is.");
-        Assert.That(File.ReadAllBytes(words), Is.EqualTo(original));
         Assert.That(VoiceEngineStore.Load(), Has.Length.EqualTo(1));
+
+        // As Beutl's settings do. The models that were loaded are not spoken with any more.
+        var installer = ChibiTtsComponentExtension.Installer!;
+        var installed = await installer.Component.FindInstalledAsync(default);
+        Assert.That(installed, Is.EqualTo(new RuntimeComponentInfo("0.1.0", ChibiTtsEngine.InstallPath)));
+        Assert.That((await installer.Component.FindReleaseAsync(installed! with { Version = "0.0.9" }, null!, default))!.IsUpdate, Is.True);
+        await installer.UninstallAsync(default);
+        Assert.That((Directory.Exists(ChibiTtsEngine.InstallPath), VoiceEngineStore.Load().Length), Is.EqualTo((false, 0)));
+        Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("雨", Voice(), null));
     }
 
     [AvaloniaTest]
@@ -483,8 +487,7 @@ public class ChibiTtsTests
     {
         string? home = Environment.GetEnvironmentVariable("VOICE_CHIBI_TTS_MODELS");
         if (home == null) Assert.Ignore("Set VOICE_CHIBI_TTS_MODELS to a folder with the downloaded models to enable this integration test.");
-        Directory.CreateDirectory(ChibiTtsEngine.ModelDirectory);
-        foreach (var source in ChibiTtsEngine.Sources) File.Copy(Path.Combine(home!, source.Name), Path.Combine(ChibiTtsEngine.ModelDirectory, source.Name));
+        Directory.CreateSymbolicLink(ChibiTtsEngine.InstallPath, home!);
         VoiceEngineStore.Save(ChibiTtsEngine.Discover());
         var speaker = new ChibiSpeaker(File.ReadAllBytes(Path.Combine(home!, "chibi-tts-int8.gguf")),
             File.ReadAllBytes(Path.Combine(home!, "chibi-yomi-int8.gguf")), File.ReadAllText(Path.Combine(home!, "words.tsv")));

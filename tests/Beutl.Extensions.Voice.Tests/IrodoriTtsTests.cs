@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -18,6 +17,7 @@ using Beutl.Extensions.Voice.Services;
 using Beutl.Extensions.Voice.ViewModels;
 using Beutl.Extensions.Voice.Views;
 using Beutl.ProjectSystem;
+using Beutl.RuntimeComponents;
 
 namespace Beutl.Extensions.Voice.Tests;
 
@@ -78,8 +78,11 @@ public class IrodoriTtsTests
         frame.Save(Path.Combine(directory, name + ".png"), new PngBitmapEncoderOptions());
     }
 
+    // What an installation that has ended leaves in Beutl's home, besides the files of its own.
+    private string[] Leftovers() => Directory.GetDirectories(_directory, ".*").Select(Path.GetFileName).ToArray()!;
+
     [AvaloniaTest]
-    public async Task Settings_page_downloads_tries_and_registers_it()
+    public async Task Settings_page_installs_tries_and_registers_it()
     {
         using var program = new IrodoriTestProgram();
         program.Server.Damaged = true;
@@ -87,26 +90,28 @@ public class IrodoriTtsTests
         await model.Refresh();
         var entry = model.Engines.Single();
         Assert.That(entry.Status.Value, Is.EqualTo("モデル（約2 MB）をダウンロードすると使えます。"));
-        Assert.That((entry.ActionText.Value, entry.CanUse.Value, entry.IsDownloading.Value), Is.EqualTo(("ダウンロードして使う", true, false)));
+        Assert.That((entry.ActionText.Value, entry.CanUse.Value, entry.IsInstalling.Value), Is.EqualTo(("ダウンロードして使う", true, false)));
         Assert.That(program.Server.Requests, Is.Empty, "Searching downloads nothing.");
 
         Assert.That(await model.Use(entry), Is.False);
-        Assert.That(entry.Status.Value, Does.Contain("壊れています"));
+        Assert.That(entry.Status.Value, Does.StartWith("インストールできませんでした: The checksum"));
+        Assert.That((entry.CanUse.Value, entry.IsInstalling.Value), Is.EqualTo((true, false)));
         Assert.That(VoiceEngineStore.Load(), Is.Empty);
+        Assert.That((Directory.Exists(IrodoriTtsEngine.InstallPath), Leftovers().Length), Is.EqualTo((false, 0)));
         var missing = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null));
         Assert.That(missing!.Message, Does.Contain("「設定」"));
 
         program.Server.Damaged = false;
-        Assert.That(await model.Use(entry), Is.True, model.Message.Value);
-        Assert.That((entry.Status.Value, entry.ActionText.Value, entry.CanUse.Value, entry.IsDownloading.Value, entry.IsRegistered.Value),
+        Assert.That(await model.Use(entry), Is.True, entry.Status.Value);
+        Assert.That((entry.Status.Value, entry.ActionText.Value, entry.CanUse.Value, entry.IsInstalling.Value, entry.IsRegistered.Value),
             Is.EqualTo(("使用できます。", "読み上げで使う", true, false, true)));
         var saved = VoiceEngineStore.Load().Single();
         Assert.That((saved.Id, saved.Name, saved.IsIrodoriTts, saved.IsHttp, saved.Kind), Is.EqualTo(("irodori-tts", "Irodori-TTS", true, false, "irodori-tts")));
-        Assert.That(saved.Location, Is.EqualTo(IrodoriTtsEngine.ModelDirectory));
+        Assert.That(saved.Location, Is.EqualTo(IrodoriTtsEngine.InstallPath));
         Assert.That(saved.Voices.Select(voice => (voice.Name, voice.SpeakerUuid, voice.AcceptsVoiceCaption)), Is.EqualTo(new[] { ("参照音声なし", "none", true) }));
-        Assert.That(program.Starts, Is.EqualTo(new[] { "worker " + Path.Combine(IrodoriTtsEngine.ModelDirectory, "irodori.gguf") + " --no-warmup" }));
+        Assert.That(program.Starts, Is.EqualTo(new[] { $"worker {IrodoriTtsEngine.ModelIn(IrodoriTtsEngine.InstallPath)} --no-warmup" }));
         Assert.That(program.Requests.Select(request => (string?)request["text"]), Is.EqualTo(new[] { "テスト。" }), "It was tried once.");
-        Assert.That(Directory.GetFiles(IrodoriTtsEngine.ModelDirectory).Select(Path.GetFileName), Is.EqualTo(new[] { "irodori.gguf" }));
+        Assert.That(Leftovers(), Is.Empty);
 
         int requests = program.Server.Requests.Count;
         Assert.That(await model.Use(entry), Is.True);
@@ -115,61 +120,87 @@ public class IrodoriTtsTests
     }
 
     [AvaloniaTest]
-    public async Task A_broken_connection_is_continued()
+    public async Task An_installation_goes_on_when_the_page_is_left_and_can_be_stopped()
     {
         using var program = new IrodoriTestProgram();
-        await IrodoriTtsEngine.Program!.DownloadAsync(IrodoriTtsEngine.ModelDirectory, _ => { }, default);
-        program.Server.BreakAfter = 300_000;
-        var received = new List<long>();
-        await IrodoriTtsEngine.Model.DownloadAsync(IrodoriTtsEngine.ModelDirectory, received.Add, default);
-        Assert.That(program.Server.Requests, Has.Count.EqualTo(3));
-        Assert.That(program.Server.Requests[2], Does.StartWith("irodori.gguf from "));
-        Assert.That(received, Is.Ordered);
-        Assert.That(received[^1], Is.EqualTo(1 << 20));
-        Assert.That(IrodoriTtsEngine.Model.IsIntactIn(IrodoriTtsEngine.ModelDirectory), Is.True);
-    }
-
-    [AvaloniaTest]
-    public async Task A_download_goes_on_when_the_page_is_left_and_can_be_stopped_and_continued()
-    {
-        using var program = new IrodoriTestProgram();
-        await IrodoriTtsEngine.Program!.DownloadAsync(IrodoriTtsEngine.ModelDirectory, _ => { }, default);
         program.Server.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var left = new LocalEngineSetupViewModel(Known);
         await left.Refresh();
         var use = left.Use(left.Engines[0]);
-        await Until(() => left.Engines[0].DownloadProgress.Value > 0.4, "The progress is shown.");
+        await Until(() => left.Engines[0].Progress.Value > 0.2, "The progress is shown.");
         Assert.That(left.IsBusy.Value, Is.False, "Another engine can be used meanwhile.");
         left.Dispose();
         Assert.That(await use, Is.False);
-        Assert.That(DownloadedEngine.IrodoriTts.IsDownloading, Is.True);
+        Assert.That(IrodoriTestProgram.Installer.Status.State, Is.EqualTo(RuntimeComponentState.Installing));
 
         using var model = new LocalEngineSetupViewModel(Known);
-        var view = new LocalEngineSetupView(model);
-        var window = new Window { Width = 320, Height = 300, Content = view };
+        var view = new LocalEngineSetupView(model) { Margin = new(12) };
+        var window = new Window { Width = 460, Height = 310, Content = view, RequestedThemeVariant = ThemeVariant.Light };
         window.Show();
         try
         {
             var entry = model.Engines.Single();
-            await Until(() => entry.IsDownloading.Value, "The page shows the download that goes on.");
-            Assert.That(entry.Status.Value, Does.StartWith("ダウンロードしています…").And.Contain("%"));
-            Assert.That(entry.CanUse.Value, Is.False);
+            await Until(() => entry.IsInstalling.Value, "The page shows the installation that goes on.");
+            Assert.That(entry.Status.Value, Does.StartWith("ダウンロード中 ("));
+            Assert.That((entry.CanUse.Value, entry.IsIndeterminate.Value), Is.EqualTo((false, false)));
             await Settle();
-            var cancel = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "CancelDownloadButton");
+            var cancel = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "CancelInstallationButton");
             Assert.That(cancel.IsEffectivelyVisible, Is.True);
             Capture(window, "irodori-setup");
             cancel.Command!.Execute(null);
-            await Until(() => !entry.IsDownloading.Value, "It stops.");
-            Assert.That(entry.Status.Value, Does.Contain("続きから"));
-            Assert.That(entry.CanUse.Value, Is.True);
+            await Until(() => !entry.IsInstalling.Value, "It stops.");
+            Assert.That((entry.Status.Value, entry.CanUse.Value), Is.EqualTo(("ダウンロードを中止しました。", true)));
+            Assert.That((Directory.Exists(IrodoriTtsEngine.InstallPath), Leftovers().Length), Is.EqualTo((false, 0)));
             program.Server.Hold!.SetResult();
             program.Server.Hold = null;
 
-            Assert.That(await model.Use(entry), Is.True, model.Message.Value);
-            Assert.That(program.Server.Requests[^1], Is.EqualTo($"irodori.gguf from {1 << 19}"));
+            Assert.That(await model.Use(entry), Is.True, entry.Status.Value);
             Assert.That(VoiceEngineStore.Load().Single().IsLocalIrodoriTts, Is.True);
         }
         finally { window.Close(); }
+    }
+
+    // Beutl's settings ask the installer and its component, as here.
+    [AvaloniaTest]
+    public async Task Beutl_lists_updates_and_uninstalls_it()
+    {
+        using var program = new IrodoriTestProgram();
+        var installer = IrodoriTestProgram.Installer;
+        const string version = "v5-Small (speech.cpp 0.20.1)";
+        Assert.That(await installer.Component.FindInstalledAsync(default), Is.Null);
+        var release = await installer.Component.FindReleaseAsync(null, null!, default);
+        Assert.That((release!.Version, release.IsUpdate, release.DownloadSize > 1 << 20), Is.EqualTo((version, false, true)));
+
+        await program.Install();
+        using var editor = Editor();
+        using var model = Choose(editor);
+        string recording = Path.Combine(_directory, "案内役.wav");
+        File.WriteAllBytes(recording, IrodoriTtsServerTests.IrodoriServer.Wave());
+        await model.AddReference(recording);
+        var installed = await installer.Component.FindInstalledAsync(default);
+        Assert.That(installed, Is.EqualTo(new RuntimeComponentInfo(version, IrodoriTtsEngine.InstallPath)));
+        Assert.That((await installer.Component.FindReleaseAsync(installed, null!, default))!.IsUpdate, Is.False);
+        Assert.That((await installer.Component.FindReleaseAsync(installed! with { Version = "v5-Small (speech.cpp 0.19.0)" }, null!, default))!.IsUpdate, Is.True);
+
+        // The program has the model open, and what cannot run does not replace what does.
+        Assert.That(IrodoriTtsEngine.IsRunning, Is.True);
+        program.IsBroken = true;
+        var update = await installer.InstallAsync(reinstall: true, default);
+        Assert.That(update.Failure?.Message, Is.EqualTo("Irodori-TTSを動かせませんでした: the model is broken"));
+        await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice("案内役"), null);
+        program.IsBroken = false;
+        Assert.That((await installer.InstallAsync(reinstall: true, default)).IsInstalled, Is.True);
+        Assert.That(VoiceEngineStore.Load().Single().Voices, Has.Length.EqualTo(2));
+
+        await installer.UninstallAsync(default);
+        Assert.That((IrodoriTtsEngine.IsRunning, Directory.Exists(IrodoriTtsEngine.InstallPath), VoiceEngineStore.Load().Length), Is.EqualTo((false, false, 0)));
+        Assert.That(await installer.Component.FindInstalledAsync(default), Is.Null);
+        Assert.That(Leftovers(), Is.Empty);
+        await Settle();
+        Assert.That(model.CanAddReference.Value, Is.False, "An open tab is told.");
+
+        await program.Install();
+        Assert.That(VoiceEngineStore.Load().Single().Voices.Select(voice => voice.Name), Is.EqualTo(new[] { "参照音声なし", "案内役" }), "The recordings stayed.");
     }
 
     [AvaloniaTest]
@@ -298,12 +329,20 @@ public class IrodoriTtsTests
         await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null);
         Assert.That(program.Starts[^1], Does.Not.Contain("cpu"), "The GPU was not the problem.");
 
-        IrodoriTtsEngine.Program = null;
-        var unsupported = Assert.ThrowsAsync<PlatformNotSupportedException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null));
-        Assert.That(unsupported!.Message, Does.StartWith("Irodori-TTSはこのパソコンでは使えません。"));
+    }
+
+    [AvaloniaTest]
+    public async Task A_computer_without_a_build_is_told_so()
+    {
+        using var program = new IrodoriTestProgram(isSupported: false);
         using var model = new LocalEngineSetupViewModel(Known);
         await model.Refresh();
-        Assert.That((model.Engines[0].CanUse.Value, model.Engines[0].Status.Value), Is.EqualTo((false, IrodoriTtsEngine.Unsupported)));
+        var entry = model.Engines.Single();
+        Assert.That(entry.CanUse.Value, Is.False);
+        Assert.That(entry.Status.Value, Does.StartWith("このパソコンでは使えません。"));
+        Assert.That(await IrodoriTestProgram.Installer.Component.FindReleaseAsync(null, null!, default), Is.Null);
+        var result = await IrodoriTestProgram.Installer.InstallAsync(reinstall: false, default);
+        Assert.That(result.Failure!.Kind, Is.EqualTo(RuntimeComponentFailureKind.Unsupported));
     }
 
     [AvaloniaTest]
@@ -368,11 +407,11 @@ public class IrodoriTtsTests
     }
 
     [AvaloniaTest]
-    public async Task Mcp_downloads_in_the_background_and_speaks()
+    public async Task Mcp_installs_in_the_background_and_speaks()
     {
         using var program = new IrodoriTestProgram();
         program.Server.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var extension = new VoiceMcpToolExtension { LocalEngines = Known, DownloadWait = TimeSpan.FromMilliseconds(300) };
+        var extension = new VoiceMcpToolExtension { LocalEngines = Known, InstallWait = TimeSpan.FromMilliseconds(300) };
         using var editor = Editor();
         async Task<JsonElement> Invoke(string name, object arguments)
         {
@@ -390,15 +429,23 @@ public class IrodoriTtsTests
 
         Assert.That(await Discover(), Is.EqualTo(("not_installed", "download", false)));
         var started = await Invoke("voice_setup_engine", new { engineKey = "irodori-tts" });
-        Assert.That((started.GetProperty("state").GetString(), started.GetProperty("isRegistered").GetBoolean()), Is.EqualTo(("downloading", false)));
+        Assert.That((started.GetProperty("state").GetString(), started.GetProperty("isRegistered").GetBoolean()), Is.EqualTo(("installing", false)));
         Assert.That(started.GetProperty("note").GetString(), Does.Contain("Beutl.Extensions.Voice.voice_discover_engines").And.Contain("Beutl.Extensions.Voice.voice_setup_engine"));
-        Assert.That(await Discover(), Is.EqualTo(("downloading", "wait", true)));
+        await Until(() => IrodoriTestProgram.Installer.Status.Progress.Fraction > 0.2, "It is downloaded.");
+        Assert.That(await Discover(), Is.EqualTo(("installing", "wait", true)));
+        // An agent that waits is told that the user stopped it.
+        IrodoriTestProgram.Installer.Cancel();
+        await Until(() => !IrodoriTestProgram.Installer.Status.IsBusy, "It stops.");
+        Assert.That(await Discover(), Is.EqualTo(("cancelled", "download", false)));
         program.Server.Hold.SetResult();
-        extension.DownloadWait = TimeSpan.FromSeconds(20);
+        program.Server.Hold = null;
+        program.Server.Requests.Clear();
+        extension.InstallWait = TimeSpan.FromSeconds(20);
         var set = await Invoke("voice_setup_engine", new { engineKey = "irodori-tts" });
         Assert.That((set.GetProperty("engineId").GetString(), set.GetProperty("kind").GetString()), Is.EqualTo(("irodori-tts", "irodori-tts")));
         Assert.That(await Discover(), Is.EqualTo(("ready", "use", false)));
-        Assert.That(program.Server.Requests, Has.Count.EqualTo(2), "Both calls waited for one download.");
+        await Invoke("voice_setup_engine", new { engineKey = "irodori-tts" });
+        Assert.That(program.Server.Requests, Has.Count.EqualTo(2), "It is installed once.");
 
         var voices = (await Invoke("voice_list_voices", new { engineId = "irodori-tts" })).GetProperty("voices");
         Assert.That(voices[0].GetProperty("acceptsVoiceCaption").GetBoolean(), Is.True);
@@ -416,33 +463,17 @@ public class IrodoriTtsTests
     {
         if (Environment.GetEnvironmentVariable("VOICE_IRODORI_TTS_HOME") is not { } home)
         {
-            Assert.Ignore("Set VOICE_IRODORI_TTS_HOME to the irodori-tts folder that Beutl downloaded to enable this integration test.");
+            Assert.Ignore("Set VOICE_IRODORI_TTS_HOME to the irodori-tts folder that Beutl installed to enable this integration test.");
             return;
         }
-        Directory.CreateSymbolicLink(IrodoriTtsEngine.ModelDirectory, home);
+        Directory.CreateSymbolicLink(IrodoriTtsEngine.InstallPath, home);
         Assert.That(IrodoriTtsEngine.IsInstalled, Is.True);
         try
         {
             VoiceEngineStore.Save(IrodoriTtsEngine.Discover());
-            var described = await Speak(Voice() with { Irodori = new() { VoiceCaption = "落ち着いた低めの女性の声", StyleCaption = "ゆっくり穏やかに話す" } });
-            Assert.That(described.Seconds, Is.InRange(1.5, 8));
-            var again = await Speak(described.Settings);
-            Assert.That(again.Seconds, Is.EqualTo(described.Seconds).Within(0.05), "The same seed gives the same speech.");
-            var fast = await Speak(described.Settings with { SpeedScale = 1.5 });
-            Assert.That(fast.Seconds, Is.LessThan(described.Seconds * 0.85));
+            await EngineComponentTests.SpeakAsIrodori();
         }
         finally { IrodoriTtsEngine.Reset(); }
-
-        async Task<(double Seconds, VoiceSettings Settings)> Speak(VoiceSettings settings)
-        {
-            var output = await VoiceSynthesisService.SynthesizeAsync("[calm]明日の東京は、朝から晴れるでしょう。", settings, null);
-            Assert.That(VoiceWave.TryReadFormat(output.Wave, out var format), Is.True);
-            int loudest = 0;
-            for (int i = 0; i + 1 < format.DataLength; i += 2)
-                loudest = Math.Max(loudest, Math.Abs((int)BinaryPrimitives.ReadInt16LittleEndian(output.Wave.AsSpan(format.DataOffset + i))));
-            Assert.That(loudest, Is.GreaterThan(2000), "It is heard.");
-            return (format.DataLength / 2.0 / format.SampleRate, output.Settings);
-        }
     }
 
     private sealed class Services : IEditorContextServices

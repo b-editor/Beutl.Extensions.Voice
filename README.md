@@ -128,7 +128,7 @@ AquesTalkPlayer for Mac 1.0.2 で、プリセットの読み込み・音声生�
 [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) は、声や話し方を文章で指定したり、録音した声で読み上げたりできる音声合成モデルです。
 [speech.cpp](https://github.com/nyosegawa/speech.cpp) を使い、このパソコンのGPU（ない場合はCPU）で音声を生成します。サーバーやPythonの準備は不要です。
 
-1. 「テキスト読み上げ」タブの「設定」を開き、「Irodori-TTS」の「ダウンロードして使う」を押します。GitHubからspeech.cppを、Hugging Faceからモデルをダウンロードします（合計で約1.8 GB）。画面を離れてもダウンロードは続き、「中止」を押しても次は続きから再開します。
+1. 「テキスト読み上げ」タブの「設定」を開き、「Irodori-TTS」の「ダウンロードして使う」を押します。GitHubからspeech.cppを、Hugging Faceからモデルをダウンロードします（合計で約1.8 GB）。画面を離れてもダウンロードは続きます。「中止」を押すか接続が切れると、次は最初からダウンロードします。
 2. 「読み上げ」で話者を選んで試聴・追加します。ダウンロードした後は、インターネット接続は不要です。
 
 | 動作環境 | 使うGPU |
@@ -136,6 +136,8 @@ AquesTalkPlayer for Mac 1.0.2 で、プリセットの読み込み・音声生�
 | Windows（x64） | Vulkan対応のGPU |
 | macOS 15以降（Appleシリコン） | 内蔵GPU |
 | Linux（x64、glibc 2.34以降） | Vulkan対応のGPU |
+
+Beutlの「設定」→「追加コンポーネント」からも、インストール、再インストール、アンインストールができます。進み具合はBeutlのタイトルバーにも表示されます。追加した参照音声は、アンインストールしても残ります。
 
 GPUで生成できない場合は、自動でCPUに切り替えます。CPUでは生成に時間がかかります。
 生成中は約2 GBのメモリを使い、5分間使わないと自動で解放します。その後の最初の生成では、モデルを読み込み直すため少し時間がかかります。
@@ -173,7 +175,7 @@ Irodori-TTS-Server（2026年12月17日版）で、生成・再生成・台本の
 
 [Chibi-TTS](https://github.com/simulacra-inc/chibi-tts) は、小型の日本語音声合成モデルです。別のアプリやサーバーを使わず、Beutlの中でCPUだけを使って読み上げます。
 
-1. 「テキスト読み上げ」タブの「設定」を開き、「Chibi-TTS」の「ダウンロードして使う」を押します。Hugging Faceからモデル（約17 MB）をダウンロードします。
+1. 「テキスト読み上げ」タブの「設定」を開き、「Chibi-TTS」の「ダウンロードして使う」を押します。Hugging Faceからモデル（約17 MB）をダウンロードします。Beutlの「設定」→「追加コンポーネント」からも、インストールとアンインストールができます。
 2. 「読み上げ」で話者（`yamato`・`mio`）を選んで試聴・追加します。ダウンロードした後は、インターネット接続は不要です。
 
 - **調声**：話速・音高・抑揚・音量と前後無音を調整できます。
@@ -589,12 +591,12 @@ MCPで保存した後は、UI側でプリセット一覧を再読み込みする
 起動していないエンジンはアプリを起動し、最大60秒待って接続と話者一覧を確認してから登録します。
 `launch: false` では起動せず、起動済みのエンジンまたはAquesTalkPlayerだけを登録します。
 AquesTalkPlayerはアプリを起動せず、プリセットを読み込んで登録します。
-`irodori-tts`（約1.8 GB）と `chibi-tts`（約17 MB）は、足りないファイルをダウンロードして登録します。どちらも `applicationPath` は指定できません。
-45秒以内に終わらないダウンロードはバックグラウンドで続け、`state` に `downloading` を返します。終わった後にもう一度呼び出すと、登録結果を返します。
+`irodori-tts`（約1.8 GB）と `chibi-tts`（約17 MB）は、Beutlの「追加コンポーネント」としてインストールして登録します。どちらも `applicationPath` は指定できません。
+45秒以内に終わらないインストールはバックグラウンドで続け、`state` に `installing` を返します。終わった後にもう一度呼び出すと、登録結果を返します。
 `applicationPath` は、アプリ本体または単体エンジンの `run` 実行ファイルなど、通常の検索で認識できる場所だけを受け付けます。単体エンジンの `run` / `run.exe` は同じフォルダーの `engine_manifest.json`（`uuid` と `name`）を確認し、Windowsのアプリ実行ファイルは `resources` フォルダーも確認します。任意の実行ファイルは起動しません。
 
-`voice_discover_engines` の `state` は `running`（起動済み）・`stopped`（アプリはあるが停止）・`ready`（AquesTalkPlayer・Irodori-TTS・Chibi-TTSを使用可能）・`not_installed`（Irodori-TTS・Chibi-TTSが未ダウンロード）・`downloading`（ダウンロード中）・`unsupported`（このパソコンでは使用不可）・`not_found`・`error` です。
-`action` が `download` の場合は、`voice_setup_engine` が `downloadMegabytes` のファイルをダウンロードします。`wait` の場合は、`downloadProgress`（0〜1）が進むのを待ってください。
+`voice_discover_engines` の `state` は `running`（起動済み）・`stopped`（アプリはあるが停止）・`ready`（AquesTalkPlayer・Irodori-TTS・Chibi-TTSを使用可能）・`not_installed`（Irodori-TTS・Chibi-TTSが未インストール）・`installing`（インストール中）・`cancelled`（ユーザーがインストールを中止）・`failed`（インストールに失敗）・`unsupported`（このパソコンでは使用不可）・`not_found`・`error` です。
+`action` が `download` の場合は、`voice_setup_engine` が `downloadMegabytes` のファイルをダウンロードします。`wait` の場合は、`downloadProgress`（0〜1）が進むのを待ってください。`state` が `cancelled` の場合は、続けるかどうかをユーザーに確認してください。失敗した理由は `detail` にあります。
 `action` が `install` の場合はアプリが未インストールです。`downloadUrl` は公式配布ページなので、エージェントがブラウザ等で取得・導入してから `applicationPath` を指定するか、ユーザーに案内してください。
 このツール自体はVOICEVOXなどのアプリをダウンロード・インストールしません。
 
@@ -692,8 +694,8 @@ AivisSpeechでは複数の `phrases` と、人名・地名などの拡張品詞�
 | --- | --- |
 | 外部エンジンの接続先 | Beutlのホームディレクトリ内の `voice/engines.json`。AquesTalkPlayerはアプリの場所と読み込んだプリセットの一覧を保存します。プロジェクト共通の設定です。 |
 | Irodori-TTS-ServerのAPIキー | Beutlのホームディレクトリ内の `voice/engine-keys.json`。本人だけが読めるファイルに、そのままの値で保存します。 |
-| Irodori-TTS | Beutlのホームディレクトリ内の `irodori-tts`。speech.cppとモデル、`voices` フォルダーの参照音声を保存します。使わなくなった場合は、Beutlを終了してからフォルダーを削除できます。 |
-| Chibi-TTSのモデル | Beutlのホームディレクトリ内の `chibi-tts`。 |
+| Irodori-TTS、Chibi-TTS | Beutlのホームディレクトリ内の `irodori-tts`（speech.cppとモデル）と `chibi-tts`（モデル）。Beutlの「設定」→「追加コンポーネント」からアンインストールできます。 |
+| Irodori-TTSの参照音声 | Beutlのホームディレクトリ内の `voice/irodori-voices`。 |
 | 声のプリセット | Beutlのホームディレクトリ内の `voice/presets.json`。プロジェクト共通の設定です。 |
 | 内蔵 Core のユーザー辞書 | Beutlのホームディレクトリ内の `voice/core-user-dictionary.json`。Coreの起動時に適用します。 |
 | Chibi-TTSのユーザー辞書 | Beutlのホームディレクトリ内の `voice/chibi-user-dictionary.json`。 |
@@ -759,14 +761,20 @@ dotnet test tests/Beutl.Extensions.Voice.Tests -c Release
 | `VOICE_HTTP_AIVIS_URL` | 起動済み AivisSpeech Engine のURL | 実音声での接続・生成・再生成・台本配置 |
 | `VOICE_HTTP_SHAREVOX_URL` | 起動済み SHAREVOX ENGINE のURL | 実音声での接続・生成・再生成・台本配置 |
 | `VOICE_HTTP_IRODORI_URL` | 起動済み Irodori-TTS-Server のURL | 実音声での接続・生成・再生成・台本配置 |
-| `VOICE_IRODORI_TTS_HOME` | Irodori-TTSをダウンロード済みのディレクトリ（Beutlのホームディレクトリ内の `irodori-tts`） | speech.cppと公開モデルでの生成、同じシードでの再現、話速の反映 |
-| `VOICE_CHIBI_TTS_MODELS` | Chibi-TTSのモデルをダウンロード済みのディレクトリ（Beutlのホームディレクトリ内の `chibi-tts`） | 公開モデルの読みと音声の長さが、公式の chibi-runtime と一致すること |
+| `VOICE_IRODORI_TTS_HOME` | Irodori-TTSをインストール済みのディレクトリ（Beutlのホームディレクトリ内の `irodori-tts`） | speech.cppと公開モデルでの生成、同じシードでの再現、話速の反映 |
+| `VOICE_CHIBI_TTS_MODELS` | Chibi-TTSをインストール済みのディレクトリ（Beutlのホームディレクトリ内の `chibi-tts`） | 公開モデルの読みと音声の長さが、公式の chibi-runtime と一致すること |
 | `VOICE_AQUESTALKPLAYER_PATH` | インストール済み AquesTalkPlayer の場所（Macは `.app`、Windowsは展開したフォルダーか `AquesTalkPlayer.exe`） | 実アプリでのプリセット読み込み・音声生成・前後無音の置き換え・一時プリセットによる値の反映とプリセットファイルの復元。`VOICEVOX_TEST_HOME` も指定すると、Coreで解析したアクセントの反映 |
 
 Coreや各HTTPエンジン、AquesTalkPlayer、Irodori-TTS、Chibi-TTSの環境変数が未指定の場合、そのエンジンを使う実音声テストをスキップします。
 Chibi-TTSの通常のテストは、重みを手で決めた数KBのモデルを使います。
 HTTPの互換性・切り替え・通信失敗・UIの回帰テストは、ローカルのテストサーバーで実行します。
 AquesTalkPlayerのコマンドライン処理とIrodori-TTSの生成処理は、アプリやspeech.cppの代わりにスクリプトを使ってテストします（Windowsでは実行しません）。
+
+公開されているIrodori-TTS（約1.8 GB）とChibi-TTSのインストール・生成・アンインストールは、次のコマンドで確認します。
+
+```sh
+dotnet test tests/Beutl.Extensions.Voice.Tests -c Release --filter "FullyQualifiedName~EngineComponentTests" -- NUnit.ExplicitMode=Relaxed
+```
 
 ## ライセンス
 

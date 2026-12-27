@@ -243,13 +243,13 @@ internal sealed class VoiceVoxComponent : RuntimeComponent
                 : null;
     }
 
-    private static RuntimeComponentDownload CreateDownload(string url, long size, string? checksum) => new(url)
+    internal static RuntimeComponentDownload CreateDownload(string url, long size, string? checksum) => new(url)
     {
         Size = size,
         Checksum = checksum is null ? null : RuntimeComponentChecksum.FromHex(HashAlgorithmName.SHA256, checksum),
     };
 
-    private static string GetFileName(RuntimeComponentDownload download) => Path.GetFileName(new Uri(download.Url).LocalPath);
+    internal static string GetFileName(RuntimeComponentDownload download) => Path.GetFileName(new Uri(download.Url).LocalPath);
 
     private static long Measure(Part[] parts, RuntimeComponentDownload[] models)
         => parts.Select(part => part.Download).Concat(models).Sum(download => download.Size ?? 0);

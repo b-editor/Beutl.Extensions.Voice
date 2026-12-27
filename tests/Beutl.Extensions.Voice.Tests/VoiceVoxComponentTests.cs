@@ -203,16 +203,16 @@ public class VoiceVoxComponentTests
     }
 }
 
-// Loads the extension that installs VOICEVOX Core, as Beutl does before the others of the package.
-internal sealed class CoreComponentHost : IExtensionContext, IServiceProvider, IDisposable
+// Loads extensions that install software, as Beutl does before the others of the package.
+internal class ComponentHost : IExtensionContext, IServiceProvider, IDisposable
 {
     private readonly RuntimeComponentManager _manager = new();
-    private readonly VoiceVoxComponentExtension _extension;
+    private readonly RuntimeComponentExtension[] _extensions;
 
-    public CoreComponentHost(VoiceVoxComponent? component = null)
+    public ComponentHost(params RuntimeComponentExtension[] extensions)
     {
-        _extension = new VoiceVoxComponentExtension { Component = component ?? new VoiceVoxComponent() };
-        _extension.Load(this);
+        _extensions = extensions;
+        foreach (var extension in extensions) extension.Load(this);
     }
 
     public IServiceProvider Services => this;
@@ -221,7 +221,10 @@ internal sealed class CoreComponentHost : IExtensionContext, IServiceProvider, I
 
     public void Dispose()
     {
-        _extension.Unload(this);
+        foreach (var extension in _extensions) extension.Unload(this);
         _manager.Dispose();
     }
 }
+
+internal sealed class CoreComponentHost(VoiceVoxComponent? component = null)
+    : ComponentHost(new VoiceVoxComponentExtension { Component = component ?? new VoiceVoxComponent() });

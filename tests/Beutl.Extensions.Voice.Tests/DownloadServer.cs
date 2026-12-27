@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using Beutl.Extensions.Voice.Services;
+using Beutl.RuntimeComponents;
 
 namespace Beutl.Extensions.Voice.Tests;
 
@@ -32,47 +32,39 @@ internal sealed class DownloadServer : IDisposable
         });
     }
 
-    // What was asked for, as "name" or "name from offset".
+    // The names of what was asked for.
     public List<string> Requests { get; } = [];
     public bool Damaged { get; set; }
-    // Ends the next answer after this many bytes, as a connection that breaks does.
-    public int? BreakAfter { get; set; }
-    // While this is not completed, an answer stops in the middle.
+    // While this is not completed, the answer with the last of the files stops in the middle.
     public TaskCompletionSource? Hold { get; set; }
 
-    public EngineFile File(string name) => new(name, _url + name, _files[name].Length, Convert.ToHexStringLower(SHA256.HashData(_files[name])));
+    public RuntimeComponentDownload File(string name) => new(_url + name)
+    {
+        Size = _files[name].Length,
+        Checksum = RuntimeComponentChecksum.FromHex(HashAlgorithmName.SHA256, Convert.ToHexString(SHA256.HashData(_files[name])))
+    };
 
     private async Task Answer(HttpListenerContext context)
     {
         string name = context.Request.Url!.AbsolutePath.TrimStart('/');
         byte[] body = _files[name];
         if (Damaged) body = body.Reverse().ToArray();
-        int from = context.Request.Headers["Range"] is { } range ? int.Parse(range["bytes=".Length..^1]) : 0;
-        Requests.Add(from == 0 ? name : $"{name} from {from}");
-        if (from > 0)
-        {
-            context.Response.StatusCode = 206;
-            context.Response.Headers["Content-Range"] = $"bytes {from}-{body.Length - 1}/{body.Length}";
-        }
-        var rest = body.AsMemory(from);
+        Requests.Add(name);
+        var rest = body.AsMemory();
         context.Response.ContentLength64 = rest.Length;
         try
         {
-            if (BreakAfter is { } length)
+            if (Hold is { } hold && name == _files.Keys.Last())
             {
-                BreakAfter = null;
-                await context.Response.OutputStream.WriteAsync(rest[..length]);
-                await context.Response.OutputStream.FlushAsync();
-                await Task.Delay(200);
-                context.Response.Abort();
-                return;
-            }
-            if (Hold is { } hold)
-            {
-                await context.Response.OutputStream.WriteAsync(rest[..(rest.Length / 2)]);
-                await context.Response.OutputStream.FlushAsync();
+                // In two steps, as Beutl tells the progress every tenth of a second.
+                for (int i = 0; i < 2; i++)
+                {
+                    await context.Response.OutputStream.WriteAsync(rest[..(body.Length / 4)]);
+                    await context.Response.OutputStream.FlushAsync();
+                    rest = rest[(body.Length / 4)..];
+                    await Task.Delay(200);
+                }
                 await hold.Task;
-                rest = rest[(rest.Length / 2)..];
             }
             await context.Response.OutputStream.WriteAsync(rest);
             context.Response.Close();

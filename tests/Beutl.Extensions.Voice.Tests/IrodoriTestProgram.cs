@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
 using Beutl.Extensions.Voice.Services;
+using Beutl.RuntimeComponents;
 
 namespace Beutl.Extensions.Voice.Tests;
 
@@ -9,7 +10,7 @@ namespace Beutl.Extensions.Voice.Tests;
 // script change what it does.
 internal sealed class IrodoriTestProgram : IDisposable
 {
-    private const string Archive = "speech-0.20.1-test.zip", ModelName = "irodori.gguf";
+    private const string Archive = "speech.zip", BrokenArchive = "broken.zip", ModelName = "irodori.gguf";
     private const string Script = """
         #!/bin/sh
         cd "$(dirname "$0")"
@@ -41,21 +42,25 @@ internal sealed class IrodoriTestProgram : IDisposable
 
         """;
 
-    private readonly EngineFile? _program = IrodoriTtsEngine.Program;
-    private readonly EngineFile _model = IrodoriTtsEngine.Model;
+    private readonly ComponentHost _host;
 
-    public IrodoriTestProgram()
+    public IrodoriTestProgram(bool isSupported = true)
     {
         var model = new byte[1 << 20];
         new Random(2).NextBytes(model);
-        Server = new(new() { [Archive] = CreateArchive(), [ModelName] = model });
+        Server = new(new() { [Archive] = CreateArchive(), [BrokenArchive] = CreateArchive("broken"), [ModelName] = model });
         IrodoriTtsEngine.Reset();
-        IrodoriTtsEngine.Program = Server.File(Archive);
-        IrodoriTtsEngine.Model = Server.File(ModelName);
+        _host = new(new IrodoriTtsComponentExtension
+        {
+            Component = new() { FindProgram = () => isSupported ? Server.File(IsBroken ? BrokenArchive : Archive) : null, Model = Server.File(ModelName) }
+        });
     }
 
     public DownloadServer Server { get; }
-    public string ProgramDirectory => Path.Combine(IrodoriTtsEngine.ModelDirectory, "speech-0.20.1-test");
+    // Whether the program that is downloaded from here on does not run.
+    public bool IsBroken { get; set; }
+    public static RuntimeComponentInstaller Installer => IrodoriTtsComponentExtension.Installer!;
+    private static string ProgramDirectory => Path.GetDirectoryName(IrodoriTtsEngine.ProgramIn(IrodoriTtsEngine.InstallPath))!;
     // The command line of each start.
     public string[] Starts => Lines("arguments");
     public JsonNode[] Requests => Lines("requests").Select(line => JsonNode.Parse(line)!).ToArray();
@@ -67,12 +72,13 @@ internal sealed class IrodoriTestProgram : IDisposable
     // Installing tries it, which the requests here leave out.
     public async Task Install()
     {
-        await DownloadedEngine.IrodoriTts.InstallAsync();
+        var result = await Installer.InstallAsync(reinstall: false, CancellationToken.None);
+        Assert.That(result.IsInstalled, Is.True, result.Failure?.Message);
         Clear("requests");
     }
 
     // The sound of the server's test, in two parts and without its WAVE header. Nothing says that the script can be run.
-    private static byte[] CreateArchive()
+    private static byte[] CreateArchive(params string[] others)
     {
         byte[] sound = IrodoriTtsServerTests.IrodoriServer.Wave()[44..];
         int half = sound.Length / 4 * 2;
@@ -81,7 +87,7 @@ internal sealed class IrodoriTestProgram : IDisposable
             foreach (var (name, content) in new[]
                      {
                          ("speech", Script), ("sound1", Convert.ToBase64String(sound.AsSpan(0, half))), ("sound2", Convert.ToBase64String(sound.AsSpan(half)))
-                     })
+                     }.Concat(others.Select(other => (other, ""))))
             {
                 using var entry = archive.CreateEntry(name).Open();
                 entry.Write(Encoding.UTF8.GetBytes(content));
@@ -91,12 +97,9 @@ internal sealed class IrodoriTestProgram : IDisposable
 
     public void Dispose()
     {
-        DownloadedEngine.IrodoriTts.Cancel();
-        SpinWait.SpinUntil(() => !DownloadedEngine.IrodoriTts.IsDownloading, 5000);
+        _host.Dispose();
         IrodoriTtsEngine.Reset();
         IrodoriTtsEngine.IdleTime = TimeSpan.FromMinutes(5);
-        IrodoriTtsEngine.Program = _program;
-        IrodoriTtsEngine.Model = _model;
         Server.Dispose();
     }
 }

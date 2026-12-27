@@ -18,31 +18,30 @@ internal sealed class ChibiTestModels : IDisposable
     };
     private static readonly string[] s_moras = ["<pad>", "<unk>", "ア", "メ", "ガ", "フ", "ル", "ネ", "オ", "ウ"];
 
-    private readonly EngineFile[] _previous = ChibiTtsEngine.Sources;
     private readonly DownloadServer _server;
+    private readonly ComponentHost _host;
 
     public ChibiTestModels()
     {
         string[] names = ["chibi-tts-int8.gguf", "chibi-yomi-int8.gguf", "words.tsv"];
         byte[][] files = [VoiceModel(), ReadingModel(), Encoding.UTF8.GetBytes("chibi-yomi-words 2\namega\tアメガ\n")];
         _server = new(names.Zip(files).ToDictionary());
-        ChibiTtsEngine.Sources = names.Select(_server.File).ToArray();
+        _host = new(new ChibiTtsComponentExtension { Component = new() { Downloads = names.Select(_server.File).ToArray() } });
     }
 
     public int Requests => _server.Requests.Count;
     public bool Damaged { get => _server.Damaged; set => _server.Damaged = value; }
 
-    // Puts the files where a finished download leaves them, and registers the engine.
-    public Task<Models.VoiceEngineConnection> Install() => Task.Run(async () =>
+    public async Task<Models.VoiceEngineConnection> Install()
     {
-        var connection = await ChibiTtsEngine.InstallAsync(_ => { }, default);
-        VoiceEngineStore.Save(connection);
-        return connection;
-    });
+        var result = await ChibiTtsComponentExtension.Installer!.InstallAsync(reinstall: false, CancellationToken.None);
+        Assert.That(result.IsInstalled, Is.True, result.Failure?.Message);
+        return VoiceEngineStore.Load().Single(connection => connection.IsChibiTts);
+    }
 
     public void Dispose()
     {
-        ChibiTtsEngine.Sources = _previous;
+        _host.Dispose();
         _server.Dispose();
     }
 
