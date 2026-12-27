@@ -95,12 +95,18 @@ internal sealed class IrodoriTtsComponent : EngineComponent
                     for (int read; (read = await source.ReadAsync(buffer, stall.Token)) > 0;)
                     {
                         stall.CancelAfter(StallTimeout);
+                        if (file.Length + read > size)
+                            throw Damaged($"More than the expected {size} bytes arrived from {Model.Url}.");
                         await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                         hash.AppendData(buffer, 0, read);
                         if (Stopwatch.GetElapsedTime(reportedAt) < TimeSpan.FromMilliseconds(100)) continue;
                         reportedAt = Stopwatch.GetTimestamp();
                         context.Report(new RuntimeComponentProgress(RuntimeComponentInstallStage.Downloading, before + file.Length, DownloadSize));
                     }
+
+                    // A server that does not say how much it sends can end early as if that was all.
+                    if (file.Length < size)
+                        throw new HttpIOException(HttpRequestError.ResponseEnded);
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested
                     && ex is OperationCanceledException or IOException or HttpRequestException)
@@ -117,19 +123,16 @@ internal sealed class IrodoriTtsComponent : EngineComponent
                             Kind = RuntimeComponentFailureKind.Stalled, Host = new Uri(Model.Url).Host,
                         };
                     }
-                    await Task.Delay(TimeSpan.FromSeconds(failures), cancellationToken);
+                    await Task.Delay(TimeSpan.FromSeconds(failures + 1), cancellationToken);
                 }
             }
         }
 
         string checksum = $"SHA256 {Convert.ToHexStringLower(hash.GetHashAndReset())}";
         if (checksum != Model.Checksum!.ToString())
-        {
-            throw new RuntimeComponentException($"The checksum of the file from {Model.Url} is {checksum}, not the expected {Model.Checksum}.")
-            {
-                Kind = RuntimeComponentFailureKind.Damaged,
-            };
-        }
+            throw Damaged($"The checksum of the file from {Model.Url} is {checksum}, not the expected {Model.Checksum}.");
+
+        static RuntimeComponentException Damaged(string message) => new(message) { Kind = RuntimeComponentFailureKind.Damaged };
     }
 
     protected override Task ReplaceAsync(Func<Task> change, CancellationToken cancellationToken)

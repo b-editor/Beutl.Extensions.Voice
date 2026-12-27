@@ -36,8 +36,9 @@ internal sealed class DownloadServer : IDisposable
     public List<string> Requests { get; } = [];
     // The name of a file that comes with another content.
     public string? Damaged { get; set; }
-    // The next answers with the last of the files send no more after so many bytes, on a connection that stays open.
-    public Queue<int> Stalls { get; set; } = [];
+    // The next answers with the last of the files bring only so many bytes, or zeros after its end, and do not say how many there
+    // are. Then they end as if that was all, or nothing more arrives.
+    public Queue<(int Bytes, bool Ends)> Cuts { get; set; } = [];
     // While this is not completed, the answer with the last of the files stops in the middle.
     public TaskCompletionSource? Hold { get; set; }
 
@@ -56,15 +57,19 @@ internal sealed class DownloadServer : IDisposable
         Requests.Add(from == 0 ? name : $"{name} from {from}");
         if (from > 0) context.Response.StatusCode = 206;
         var rest = body.AsMemory(from);
-        context.Response.ContentLength64 = rest.Length;
         try
         {
-            if (name == _files.Keys.Last() && Stalls.TryDequeue(out int length))
+            if (name == _files.Keys.Last() && Cuts.TryDequeue(out var cut))
             {
-                await context.Response.OutputStream.WriteAsync(rest[..length]);
+                var part = new byte[cut.Bytes];
+                rest[..Math.Min(rest.Length, part.Length)].CopyTo(part);
+                context.Response.SendChunked = true;
+                await context.Response.OutputStream.WriteAsync(part);
                 await context.Response.OutputStream.FlushAsync();
+                if (cut.Ends) context.Response.Close();
                 return;
             }
+            context.Response.ContentLength64 = rest.Length;
             if (Hold is { } hold && name == _files.Keys.Last())
             {
                 // In two steps, as Beutl tells the progress every tenth of a second.
