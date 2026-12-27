@@ -134,7 +134,8 @@ internal static class ChibiPhraseExtensions
 {
     // "?", "!", "_" for any other mark, or nothing, on the last phrase of a sentence.
     private const string SentenceEndKey = "sentence_end";
-    // Whether the pitch falls after the phrase's last mora, which its accent does not tell from a flat phrase.
+    // The accent with which the pitch falls after the phrase's last mora, which that accent does not tell from a flat phrase. It says
+    // nothing any more once the accent is moved.
     private const string FallsAfterKey = "falls_after";
 
     public static string? SentenceEnd(this AccentPhraseModel phrase) =>
@@ -147,10 +148,11 @@ internal static class ChibiPhraseExtensions
         phrase.IsInterrogative = mark == "?";
     }
 
-    public static bool FallsAfter(this AccentPhraseModel phrase) => Find(phrase, FallsAfterKey)?.ValueKind == JsonValueKind.True;
+    public static bool FallsAfter(this AccentPhraseModel phrase) =>
+        Find(phrase, FallsAfterKey) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out int accent) && accent == phrase.Accent;
 
     public static void SetFallsAfter(this AccentPhraseModel phrase) =>
-        (phrase.AdditionalProperties ??= [])[FallsAfterKey] = JsonSerializer.SerializeToElement(true);
+        (phrase.AdditionalProperties ??= [])[FallsAfterKey] = JsonSerializer.SerializeToElement(phrase.Accent);
 
     private static JsonElement? Find(AccentPhraseModel phrase, string key) =>
         phrase.AdditionalProperties?.TryGetValue(key, out var value) == true ? value : null;

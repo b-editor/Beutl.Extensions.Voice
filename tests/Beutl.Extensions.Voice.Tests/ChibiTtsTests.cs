@@ -136,6 +136,23 @@ public class ChibiTtsTests
         Assert.That(string.Join(' ', symbols.Zip(pitch, (symbol, value) => symbol + value)), Is.EqualTo(expected));
     }
 
+    // 橋 is told from 端 only by the fall after it, which goes away with the accent.
+    [Test]
+    public void Moving_the_accent_moves_the_final_fall()
+    {
+        var phrase = ChibiSpeaker.CreatePhrase("ハシ", 2);
+        string Pitch() => string.Join(' ', ChibiPhonemes.Create([phrase], "").Pitch);
+        Assert.That(Pitch(), Is.EqualTo("0 1 1 3 3 0"));
+        phrase.Accent = 1;
+        Assert.That(Pitch(), Is.EqualTo("0 3 3 1 1 0"));
+        phrase = JsonSerializer.Deserialize<AccentPhraseModel>(JsonSerializer.Serialize(phrase))!;
+        Assert.That(Pitch(), Is.EqualTo("0 3 3 1 1 0"));
+        phrase.Accent = 2;
+        Assert.That(Pitch(), Is.EqualTo("0 1 1 3 3 0"));
+        phrase = ChibiSpeaker.CreatePhrase("ハシ", 0);
+        Assert.That(Pitch(), Is.EqualTo("0 1 1 2 2 0"));
+    }
+
     [Test]
     public void Long_vowels_are_written_as_the_vowel_like_voicevox()
     {
