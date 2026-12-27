@@ -18,8 +18,7 @@ public static class VoiceEngineStore
         lock (s_lock)
         {
             if (!File.Exists(GlobalPath)) return [];
-            // An atomic replacement by another process must not invalidate an open reader.
-            using var stream = new FileStream(GlobalPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var stream = Open(GlobalPath);
             var connections = JsonSerializer.Deserialize<VoiceEngineConnection[]>(stream)
                 ?? throw new JsonException("接続先を読み込めませんでした。");
             var keys = LoadKeys();
@@ -32,10 +31,19 @@ public static class VoiceEngineStore
         }
     }
 
+    // An atomic replacement by another process must not invalidate an open reader.
+    private static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
     private static Dictionary<string, string> LoadKeys()
     {
-        try { return File.Exists(KeysPath) ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(KeysPath)) ?? [] : []; }
-        catch (JsonException) { return []; /* The server then asks for the key, which the user can enter again. */ }
+        if (!File.Exists(KeysPath)) return [];
+        try
+        {
+            using var stream = Open(KeysPath);
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(stream) ?? [];
+        }
+        // The server then asks for the key, which the user can enter again.
+        catch (Exception ex) when (ex is JsonException or FileNotFoundException) { return []; }
     }
 
     private static void SaveKeys(List<VoiceEngineConnection> connections)
