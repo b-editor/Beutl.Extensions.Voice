@@ -237,8 +237,14 @@ internal static class PsdLipSyncPresets
         }
     }
 
+    // Beutl puts nothing into a locked group, whose rows are not locked layers. It answers only for an element,
+    // so a probe stands for the clip that would go there.
     private static bool IsFree(Scene scene, TimeRange range, int layer, Element? except, IReadOnlyCollection<Element>? planned) =>
-        !scene.IsLayerLocked(layer) && !scene.Children.Concat(planned ?? []).Any(x => x != except
+        !scene.IsElementLocked(new Element
+        {
+            Start = { Value = range.Start }, Length = { Value = range.Duration }, ZIndex = { Value = layer }
+        })
+        && !scene.Children.Concat(planned ?? []).Any(x => x != except
             && x.ZIndex.Value == layer && x.Range.Intersects(range));
 
     internal static int FreeLayer(Scene scene, TimeRange range, int preferred, Element? except = null,

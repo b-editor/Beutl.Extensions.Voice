@@ -15,6 +15,7 @@ namespace Beutl.Extensions.Voice.Services;
 public class VoiceVoxLoader(string voicevoxHomePath, INotificationService? notifications = null)
 {
     private readonly ILogger _logger = Log.CreateLogger<VoiceVoxLoader>();
+    private const string ClosedMessage = "VOICEVOX Coreが終了しました。もう一度操作してください。";
     private static bool _setResolver;
     private readonly object _loadLock = new();
     private readonly HashSet<VoiceSet> _loadedVoiceModels = [];
@@ -259,6 +260,9 @@ public class VoiceVoxLoader(string voicevoxHomePath, INotificationService? notif
         }
     }
 
+    // Core can be uninstalled, or installed again, while something is about to speak with it.
+    internal Synthesizer RequireSynthesizer() => Synthesizer ?? throw new InvalidOperationException(ClosedMessage);
+
     public bool EnsureVoiceModelLoaded(uint styleId)
     {
         if (Synthesizer == null)
@@ -300,7 +304,7 @@ public class VoiceVoxLoader(string voicevoxHomePath, INotificationService? notif
     {
         lock (_loadLock)
         {
-            if (OpenJtalk == null) throw new InvalidOperationException("VOICEVOX Coreが終了しました。もう一度操作してください。");
+            if (OpenJtalk == null) throw new InvalidOperationException(ClosedMessage);
             var result = OpenJtalk.UseUserDict(dictionary);
             if (result != ResultCode.RESULT_OK) throw new InvalidOperationException(result.ToMessage());
             try { commit(); }
@@ -324,6 +328,13 @@ public class VoiceVoxLoader(string voicevoxHomePath, INotificationService? notif
     {
         lock (_loadLock)
         {
+            // Out of reach before they are disposed, which waits for the speech that is being made with them: a call with one that is
+            // disposed ends the whole process.
+            var (synthesizer, openJtalk) = (Synthesizer, OpenJtalk);
+            IsLoaded = false;
+            Synthesizer = null;
+            OpenJtalk = null;
+
             _loadedVoiceModels.Clear();
             foreach (var voiceModel in VoiceSets)
             {
@@ -331,13 +342,10 @@ public class VoiceVoxLoader(string voicevoxHomePath, INotificationService? notif
             }
 
             VoiceSets.Clear();
-            Synthesizer?.Dispose();
-            OpenJtalk?.Dispose();
+            synthesizer?.Dispose();
+            openJtalk?.Dispose();
             _userDictionary?.Dispose();
             _userDictionary = null;
-            Synthesizer = null;
-            OpenJtalk = null;
-            IsLoaded = false;
         }
     }
 }

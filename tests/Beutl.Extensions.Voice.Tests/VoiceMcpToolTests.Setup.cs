@@ -200,7 +200,7 @@ public partial class VoiceMcpToolTests
     [AvaloniaTest]
     public async Task Installed_core_is_reported_without_starting_a_download()
     {
-        CreateCoreInstallation();
+        VoiceVoxComponentTests.CreateInstallation(_directory, "0.16.3");
         var install = Data(await Invoke("voice_install_core", new { }));
         Assert.That(install.GetProperty("state").GetString(), Is.EqualTo("installed"));
         Assert.That(install.GetProperty("isInstalled").GetBoolean(), Is.True);
@@ -216,24 +216,5 @@ public partial class VoiceMcpToolTests
         var data = Data(await Invoke("voice_cancel_core_install", new { }));
         Assert.That(data.GetProperty("cancelled").GetBoolean(), Is.False);
         Assert.That(data.GetProperty("state").GetString(), Is.EqualTo("not_installed"));
-    }
-
-    private void CreateCoreInstallation()
-    {
-        string home = Path.Combine(_directory, "voicevox");
-        void CreateFile(params string[] parts)
-        {
-            string path = Path.Combine(new[] { home }.Concat(parts).ToArray());
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, "");
-        }
-
-        CreateFile("core", "lib", OperatingSystem.IsWindows() ? "voicevox_core.dll"
-            : OperatingSystem.IsLinux() ? "libvoicevox_core.so" : "libvoicevox_core.dylib");
-        foreach (string name in new[] { "sys.dic", "char.bin", "matrix.bin", "unk.dic" })
-            CreateFile("open_jtalk", name);
-        CreateFile("onnxruntime", "lib", OperatingSystem.IsWindows() ? "voicevox_onnxruntime.dll"
-            : OperatingSystem.IsLinux() ? "libvoicevox_onnxruntime.so" : "libvoicevox_onnxruntime.dylib");
-        CreateFile("models", "0.vvm");
     }
 }

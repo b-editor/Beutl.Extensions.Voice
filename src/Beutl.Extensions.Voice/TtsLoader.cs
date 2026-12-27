@@ -100,9 +100,8 @@ public class TtsLoader : Extension
 
     public static Task StaticLoad()
     {
-        var home = BeutlEnvironment.GetHomeDirectoryPath();
-        var voicevoxHomePath = Path.Combine(home, "voicevox");
-        VoiceVoxLoader.Value = new VoiceVoxLoader(voicevoxHomePath, s_notifications);
-        return Task.Run(() => VoiceVoxLoader.Value.Load());
+        var loader = new VoiceVoxLoader(VoiceVoxComponent.InstallPath, s_notifications);
+        VoiceVoxLoader.Value = loader;
+        return Task.Run(loader.Load);
     }
 }
