@@ -73,7 +73,9 @@
         <Grid x:Name="DictionaryWordListPage" Grid.Row="2" Margin="8,0,8,8"
               RowDefinitions="Auto,*" IsVisible="{Binding IsListing.Value}">
             <Grid Margin="0,0,0,8" ColumnDefinitions="*,Auto" IsEnabled="{Binding !IsBusy.Value}">
+                <!--  本体はすべての入力欄で、中のボタンに届く前の Enter も受け取り、次の操作へフォーカスを移す。  -->
                 <TextBox x:Name="DictionarySearch" Classes="inRow" PlaceholderText="検索" AutomationProperties.Name="辞書の検索"
+                         controls:TextBoxAttachment.EnterDownBehavior="None"
                          Text="{Binding Search.Value, Mode=TwoWay}">
                     <TextBox.InnerLeftContent>
                         <icons:FluentIcon Icon="Search" FontSize="16" Margin="10,0,0,0"

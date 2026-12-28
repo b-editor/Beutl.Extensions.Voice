@@ -746,7 +746,9 @@ public class VoiceDictionaryTests
             await Settle();
             Assert.That(page.FindControl<EmptyState>("DictionaryEmptyState")!.IsEffectivelyVisible, Is.True);
             Capture(window, $"dictionary-search-empty-{width}-{(light ? "light" : "dark")}");
-            Click(window, page.FindControl<Button>("ClearDictionarySearchButton")!);
+            var clear = page.FindControl<Button>("ClearDictionarySearchButton")!;
+            Assert.That(clear.Focus(NavigationMethod.Tab), Is.True);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             await Settle();
             Assert.That(model.Search.Value, Is.Empty);
             Assert.That(model.VisibleWords.Value, Has.Length.EqualTo(1));
