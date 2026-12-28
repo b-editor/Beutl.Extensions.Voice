@@ -75,6 +75,8 @@ public partial class TtsTabView : UserControl
             flyout.Hide();
         }
         save.Click += (_, _) => Save();
+        // 本体はすべての入力欄で、Enter を受け取ると次の操作へフォーカスを移す。ここでは保存に使う。
+        TextBoxAttachment.SetEnterDownBehavior(name, TextBoxAttachment.EnterBehaviorMode.None);
         name.KeyDown += (_, args) =>
         {
             if (args.Key != Key.Enter) return;
