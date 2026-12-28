@@ -271,7 +271,8 @@ public class TtsControllerTests
         var text = new StringEditor { Header = nameof(TtsController.Text), DataContext = inner };
         inner.Accept(text);
         text.Connect(inner);
-        var view = new TtsControllerView { DataContext = model, Inner = { Content = text } };
+        // The host puts the editor in a row that can show the one of a linked property in its place.
+        var view = new TtsControllerView { DataContext = model, Inner = { Content = new Panel { Children = { text } } } };
         // The host leaves 8 px on both sides of the panel.
         var panel = new PropertyFieldsPanel { Margin = new Thickness(8), Children = { view } };
         var window = new Window { Width = 360, Height = 700, Content = panel, RequestedThemeVariant = ThemeVariant.Dark };
