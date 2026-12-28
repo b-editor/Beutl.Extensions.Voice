@@ -13,7 +13,9 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Beutl.Audio;
+using Beutl.Controls;
 using Beutl.Controls.PropertyEditors;
+using Beutl.Editor.Components.PropertyEditors.Views;
 using Beutl.Editor.Observers;
 using Beutl.Extensibility;
 using Beutl.Extensions.Voice.Models;
@@ -260,6 +262,42 @@ public class TtsControllerTests
     }
 
     [AvaloniaTest]
+    public async Task In_the_element_panel_the_controller_lines_up_with_the_fields_around_it()
+    {
+        using var editor = new TestEditor(Path.Combine(_directory, "scene.bescene"));
+        using var model = CreateModel(editor, AddController(editor));
+        SetVoices(model);
+        var inner = (TextContext)model.Inner;
+        var text = new StringEditor { Header = nameof(TtsController.Text), DataContext = inner };
+        inner.Accept(text);
+        text.Connect(inner);
+        var view = new TtsControllerView { DataContext = model, Inner = { Content = text } };
+        // The host leaves 8 px on both sides of the panel.
+        var panel = new PropertyFieldsPanel { Margin = new Thickness(8), Children = { view } };
+        var window = new Window { Width = 360, Height = 700, Content = panel, RequestedThemeVariant = ThemeVariant.Dark };
+        try
+        {
+            window.Show();
+            await Settle();
+            var voice = view.FindControl<VoiceEditorView>("VoiceEditor")!;
+            voice.FindControl<Expander>("TuningExpander")!.IsExpanded = true;
+            await Settle();
+            Assert.That(text.EditorStyle, Is.EqualTo(PropertyEditorStyle.Field));
+            var engine = voice.FindControl<ComboBox>("EngineSelector")!.FindAncestorOfType<Border>()!;
+            foreach (var field in new Control[] { text, engine, view.FindControl<Button>("RegenerateButton")! })
+            {
+                Assert.That(field.TranslatePoint(default, panel)!.Value.X, Is.EqualTo(0).Within(0.5), field.ToString());
+                Assert.That(field.Bounds.Width, Is.EqualTo(panel.Bounds.Width).Within(0.5), field.ToString());
+            }
+            if (Environment.GetEnvironmentVariable("VOICE_TEST_CAPTURES") is not { } directory) return;
+            Directory.CreateDirectory(directory);
+            using var frame = window.CaptureRenderedFrame()!;
+            frame.Save(Path.Combine(directory, "controller-element-panel.png"), new PngBitmapEncoderOptions());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTest]
     [TestCase(320, false)]
     [TestCase(460, true)]
     public async Task Controller_editor_applies_presets_and_renders_current_and_generated_settings(int width, bool light)
@@ -289,23 +327,25 @@ public class TtsControllerTests
             var tuning = voiceEditor.FindControl<Expander>("TuningExpander")!;
             tuning.IsExpanded = true;
             await Settle();
-            var speedSlider = tuning.GetVisualDescendants().OfType<Slider>().First();
-            speedSlider.Value = 1.5;
+            var speed = tuning.GetVisualDescendants().OfType<NumberField>().First();
+            speed.Number = 1.5;
             model.ConfirmEdit();
             const string changedText = "話者未選択のまま本文を変更します。";
             var input = textEditor.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "PART_InnerTextBox");
             Assert.That(input.Focus(), Is.True);
             input.SelectAll();
             window.KeyTextInput(changedText);
-            speedSlider.Focus();
+            Assert.That(speed.GetVisualDescendants().OfType<TextBox>().First().Focus(), Is.True);
             editor.History.Commit();
             await Settle();
             Assert.That(controller.Text.Value, Is.EqualTo(changedText));
-            Assert.That(speedSlider.Value, Is.EqualTo(1.5));
+            Assert.That(speed.Value, Is.EqualTo(1.5));
             Assert.That(regenerate.IsEffectivelyEnabled, Is.False);
             if (Environment.GetEnvironmentVariable("VOICE_TEST_CAPTURES") is { } pendingDirectory)
                 Capture("controller-pending-tuning", pendingDirectory);
             tuning.IsExpanded = false;
+            Assert.That(view.FindControl<Button>("ApplyPresetButton")!.Bounds.Height, Is.EqualTo(32));
+            Assert.That(view.FindControl<ComboBox>("PresetSelector")!.Bounds.Height, Is.EqualTo(32));
             view.FindControl<ComboBox>("PresetSelector")!.SelectedIndex = 0;
             view.FindControl<Button>("ApplyPresetButton")!.Command!.Execute(null);
             await Settle();
@@ -332,24 +372,25 @@ public class TtsControllerTests
             await Settle();
             tuning.BringIntoView();
             await Settle();
-            var sliders = tuning.GetVisualDescendants().OfType<Slider>().Where(x => x.IsEffectivelyVisible).ToArray();
-            Assert.That(sliders.Select(AutomationProperties.GetName),
+            var numbers = tuning.GetVisualDescendants().OfType<NumberField>().Where(x => x.IsEffectivelyVisible).ToArray();
+            Assert.That(numbers.Select(AutomationProperties.GetName),
                 Is.EqualTo(new[] { "話速", "音高", "抑揚", "音量", "前無音（秒）", "後無音（秒）" }));
-            sliders[0].Value = 1.45;
+            numbers[0].Number = 1.45;
             model.ConfirmEdit();
             Assert.That(controller.Draft.Value!.Settings.SpeedScale, Is.EqualTo(1.45));
-            foreach (var slider in sliders)
+            foreach (var number in numbers)
             {
-                var row = (Grid)slider.Parent!;
-                var thumb = slider.GetVisualDescendants().OfType<Thumb>().Single();
-                var border = thumb.GetVisualDescendants().OfType<Border>().First();
-                double top = border.TranslatePoint(default, row)!.Value.Y;
-                Assert.That(top, Is.GreaterThanOrEqualTo(0));
-                Assert.That(top + border.Bounds.Height, Is.LessThanOrEqualTo(row.Bounds.Height));
+                double left = number.TranslatePoint(default, view)!.Value.X;
+                Assert.That(left, Is.GreaterThanOrEqualTo(8));
+                Assert.That(left + number.Bounds.Width, Is.LessThanOrEqualTo(view.Bounds.Width - 8).Within(0.5));
+                Assert.That(number.Bounds.Height, Is.EqualTo(32), "A field is as high as those of Beutl's property panel.");
             }
             int beforeDrag = editor.History.UndoCount;
-            var sliderThumb = sliders[0].GetVisualDescendants().OfType<Thumb>().Single();
-            var start = sliderThumb.TranslatePoint(new Point(sliderThumb.Bounds.Width / 2, sliderThumb.Bounds.Height / 2), window)!.Value;
+            // A drag anywhere on the field changes its number.
+            // Without this it holds the real pointer on macOS and Windows, whose moves it reads instead of those of the test.
+            editor.Configuration.EditorConfig.EnablePointerLockInProperty.Value = false;
+            ControlConfiguration.SetConfiguration(window, editor.Configuration);
+            var start = numbers[0].TranslatePoint(new Point(numbers[0].Bounds.Width / 2, numbers[0].Bounds.Height / 2), window)!.Value;
             window.MouseMove(start);
             window.MouseDown(start, MouseButton.Left);
             window.MouseMove(start + new Vector(20, 0), RawInputModifiers.LeftMouseButton);
@@ -357,7 +398,7 @@ public class TtsControllerTests
             window.MouseUp(start + new Vector(30, 0), MouseButton.Left);
             await Settle();
             Assert.That(controller.Draft.Value!.Settings.SpeedScale, Is.Not.EqualTo(1.45));
-            Assert.That(editor.History.UndoCount, Is.EqualTo(beforeDrag + 1), "A slider drag is one history entry.");
+            Assert.That(editor.History.UndoCount, Is.EqualTo(beforeDrag + 1), "A drag is one history entry.");
             Assert.That(editor.History.Undo(), Is.True);
             Assert.That(model.SpeedScale.Value, Is.EqualTo(1.45));
             if (Environment.GetEnvironmentVariable("VOICE_TEST_CAPTURES") is { } tuningDirectory) Capture("controller-tuning", tuningDirectory);

@@ -106,7 +106,7 @@ public class AccentPhrasePanel : Control
         double labelTop = accentBarTop + AccentBarHeight;
 
         var bgBrush = new SolidColorBrush(Color.FromArgb(20, 128, 128, 128));
-        context.DrawRectangle(bgBrush, null, new Rect(0, 0, Bounds.Width, Bounds.Height), 4, 4);
+        context.DrawRectangle(bgBrush, null, new Rect(0, 0, Bounds.Width, Bounds.Height), 8, 8);
 
         // ピッチ範囲のガイドライン
         var guidePen = new Pen(new SolidColorBrush(Color.FromArgb(30, 128, 128, 128)), 1);
@@ -206,7 +206,7 @@ public class AccentPhrasePanel : Control
                     phrase.Moras[mi].Text,
                     System.Globalization.CultureInfo.CurrentCulture,
                     FlowDirection.LeftToRight,
-                    typeface, 11, labelBrush);
+                    typeface, 12, labelBrush);
                 double textX = mx + (MoraWidth - ft.Width) / 2;
                 context.DrawText(ft, new Point(textX, labelTop + 2));
             }

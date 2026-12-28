@@ -55,7 +55,8 @@ public partial class TtsTabView : UserControl
         var name = new TextBox
         {
             Name = "PresetNameInput",
-            PlaceholderText = "プリセット名",
+            Classes = { "field" },
+            Tag = "プリセット名",
             Text = vm.PresetName.Value
         };
         var save = new Button { Name = "SavePresetButton", Content = "保存", Classes = { "accent" } };

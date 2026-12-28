@@ -2,12 +2,16 @@
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:models="using:Beutl.Extensions.Voice.Models"
+             xmlns:icons="using:FluentIcons.Avalonia.Fluent"
              xmlns:vm="using:Beutl.Extensions.Voice.ViewModels"
              xmlns:views="using:Beutl.Extensions.Voice.Views"
              x:CompileBindings="True" x:DataType="vm:ScriptImportViewModel">
     <UserControl.Resources>
         <Thickness x:Key="ToolTabBarPadding">8,2,4,2</Thickness>
     </UserControl.Resources>
+    <UserControl.Styles>
+        <views:FieldStyles />
+    </UserControl.Styles>
     <Grid RowDefinitions="*,Auto">
         <ScrollViewer x:Name="EditorScroll" HorizontalScrollBarVisibility="Disabled">
             <StackPanel IsEnabled="{Binding !IsGenerating.Value}">
@@ -21,7 +25,9 @@
                                  LostFocus="ImportScriptOnLostFocus"
                                  PlaceholderText="案内役: こんにちは。&#10;ゲスト: よろしくお願いします。"
                                  AutomationProperties.Name="台本" />
-                        <CheckBox Content="「話者: セリフ」形式" IsChecked="{Binding HasSpeakerNames.Value, Mode=TwoWay}" />
+                        <Border Classes="field">
+                            <ToggleButton Classes="field" Content="「話者: セリフ」形式" IsChecked="{Binding HasSpeakerNames.Value, Mode=TwoWay}" />
+                        </Border>
                         <Grid ColumnDefinitions="*,8,*">
                             <Button x:Name="OpenScriptButton" Content="ファイルを開く…" Click="OpenFile"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
@@ -35,21 +41,23 @@
                     <StackPanel Margin="8" Spacing="8">
                         <Button Content="プリセットを再読み込み" Command="{Binding RefreshPresets}" />
                         <ItemsControl ItemsSource="{Binding Speakers}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ScriptSpeakerViewModel">
-                                    <Border Padding="0,8" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
-                                        <StackPanel Spacing="6">
-                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <ComboBox HorizontalAlignment="Stretch" PlaceholderText="プリセットを選択"
-                                                      AutomationProperties.Name="声のプリセット"
-                                                      ItemsSource="{Binding Presets.Value}" SelectedItem="{Binding SelectedPreset.Value, Mode=TwoWay}">
-                                                <ComboBox.ItemTemplate>
-                                                    <DataTemplate x:DataType="models:VoicePreset">
-                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                                    </DataTemplate>
-                                                </ComboBox.ItemTemplate>
-                                            </ComboBox>
-                                        </StackPanel>
+                                    <Border Classes="field" ToolTip.Tip="{Binding DisplayName}">
+                                        <ComboBox Classes="field" Tag="{Binding DisplayName}" PlaceholderText="プリセットを選択"
+                                                  AutomationProperties.Name="声のプリセット"
+                                                  ItemsSource="{Binding Presets.Value}" SelectedItem="{Binding SelectedPreset.Value, Mode=TwoWay}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="models:VoicePreset">
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -59,23 +67,29 @@
                 <Expander x:Name="PlacementSection" Header="配置" IsExpanded="True"
                           Theme="{StaticResource ToolTabExpanderTheme}">
                     <StackPanel Margin="8" Spacing="8">
-                        <TextBlock Text="開始位置（秒）" />
-                        <Grid ColumnDefinitions="*,Auto">
-                            <NumericUpDown x:Name="StartInput" Minimum="0" Increment="0.1" FormatString="0.###"
-                                           Value="{Binding StartSeconds.Value, Mode=TwoWay}" AutomationProperties.Name="開始位置（秒）" />
-                            <Button Grid.Column="1" Margin="4,0,0,0" Content="現在位置" Command="{Binding UseCurrentPosition}" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,4,Auto">
-                            <TextBlock Text="セリフの間隔（秒）" />
-                            <TextBlock Grid.Column="2" Text="先頭レイヤー" />
-                            <NumericUpDown x:Name="GapInput" Grid.Row="2" Minimum="0" Increment="0.1" FormatString="0.###"
-                                           Value="{Binding GapSeconds.Value, Mode=TwoWay}" AutomationProperties.Name="セリフの間隔（秒）" />
-                            <NumericUpDown x:Name="LayerInput" Grid.Row="2" Grid.Column="2" Minimum="0" Maximum="2147483647" Increment="1" FormatString="0"
-                                           Value="{Binding FirstLayer.Value, Mode=TwoWay}" AutomationProperties.Name="先頭レイヤー" />
-                        </Grid>
-                        <CheckBox IsChecked="{Binding SeparateLayers.Value, Mode=TwoWay}">
-                            <TextBlock Text="立ち絵のない話者もレイヤーを分ける" TextWrapping="Wrap" />
-                        </CheckBox>
+                        <views:NumberField x:Name="StartInput" Header="開始位置" UnitSymbol="秒" AutomationProperties.Name="開始位置（秒）"
+                                           Minimum="0" Maximum="2147483647" Step="0.1" NumberFormat="0.###"
+                                           Number="{Binding StartSeconds.Value, Mode=TwoWay}">
+                            <views:NumberField.MenuContent>
+                                <Button Classes="fieldButton" Command="{Binding UseCurrentPosition}"
+                                        ToolTip.Tip="現在位置" AutomationProperties.Name="現在位置">
+                                    <icons:FluentIcon Icon="ClockArrowDownload" FontSize="16" />
+                                </Button>
+                            </views:NumberField.MenuContent>
+                        </views:NumberField>
+                        <views:FieldsPanel>
+                            <views:NumberField x:Name="GapInput" Header="間隔" UnitSymbol="秒" AutomationProperties.Name="セリフの間隔（秒）"
+                                               ToolTip.Tip="セリフの間隔（秒）"
+                                               Minimum="0" Maximum="2147483647" Step="0.1" NumberFormat="0.###"
+                                               Number="{Binding GapSeconds.Value, Mode=TwoWay}" />
+                            <views:NumberField x:Name="LayerInput" Header="先頭レイヤー"
+                                               Minimum="0" Maximum="2147483647" Step="1" NumberFormat="0"
+                                               Number="{Binding FirstLayer.Value, Mode=TwoWay}" />
+                        </views:FieldsPanel>
+                        <Border Classes="field" ToolTip.Tip="立ち絵のない話者もレイヤーを分ける">
+                            <ToggleButton Classes="field" Content="立ち絵のない話者もレイヤーを分ける"
+                                          IsChecked="{Binding SeparateLayers.Value, Mode=TwoWay}" />
+                        </Border>
                     </StackPanel>
                 </Expander>
             </StackPanel>
@@ -85,7 +99,7 @@
                 <ProgressBar Height="2" IsIndeterminate="True" IsVisible="{Binding IsGenerating.Value}" />
                 <ScrollViewer MaxHeight="100" HorizontalScrollBarVisibility="Disabled"
                               IsVisible="{Binding Message.Value, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <TextBlock Margin="8,6,8,0" FontSize="12" TextWrapping="Wrap" Text="{Binding Message.Value}" />
+                    <TextBlock Margin="8,8,8,0" FontSize="12" TextWrapping="Wrap" Text="{Binding Message.Value}" />
                 </ScrollViewer>
                 <Button x:Name="GenerateScriptButton" Content="一括生成・配置" Classes="accent" Margin="8"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"

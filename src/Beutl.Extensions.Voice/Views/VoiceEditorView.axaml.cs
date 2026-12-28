@@ -79,9 +79,10 @@ public partial class VoiceEditorView : UserControl
         var connection = edit ? model.SelectedEngine.Value : null;
         if (connection is { IsHttp: false }) return;
         bool restoreMissing = connection != null && model.IsMissingConnection(connection.Id);
-        var name = new TextBox { Name = "ConnectionNameInput", Text = connection?.Name, PlaceholderText = "表示名（省略可）" };
-        var url = new TextBox { Name = "ConnectionUrlInput", Text = connection?.Url, PlaceholderText = "http://127.0.0.1:50021" };
-        var apiKey = new TextBox { Name = "ConnectionApiKeyInput", Text = connection?.ApiKey, PasswordChar = '●', PlaceholderText = "なし" };
+        var name = new TextBox { Name = "ConnectionNameInput", Text = connection?.Name, Classes = { "field" }, Tag = "表示名", PlaceholderText = "省略可" };
+        var url = new TextBox { Name = "ConnectionUrlInput", Text = connection?.Url, Classes = { "field" }, Tag = "URL", PlaceholderText = "http://127.0.0.1:50021" };
+        var apiKey = new TextBox { Name = "ConnectionApiKeyInput", Text = connection?.ApiKey, PasswordChar = '●', Classes = { "field" }, Tag = "APIキー", PlaceholderText = "なし" };
+        ToolTip.SetTip(apiKey, "Irodori-TTS-Serverに設定した場合に入力します");
         var save = new Button { Name = "SaveConnectionButton", Content = "接続して保存", Classes = { "accent" } };
         model.ConnectionMessage.Value = "";
         var status = new TextBlock
@@ -94,9 +95,8 @@ public partial class VoiceEditorView : UserControl
             Content = new StackPanel
             {
                 Width = 260, Spacing = 8,
-                Children = { new TextBlock { Text = "VOICEVOX互換エンジン・Irodori-TTS-Serverの接続先", TextWrapping = Avalonia.Media.TextWrapping.Wrap }, name,
-                    new TextBlock { Text = "送信先URL" }, url,
-                    new TextBlock { Text = "APIキー（Irodori-TTS-Serverに設定した場合）", TextWrapping = Avalonia.Media.TextWrapping.Wrap }, apiKey, save, status }
+                Children = { new TextBlock { Text = "VOICEVOX互換エンジン・Irodori-TTS-Serverの接続先", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    name, url, apiKey, save, status }
             }
         };
         save.Click += async (_, _) =>

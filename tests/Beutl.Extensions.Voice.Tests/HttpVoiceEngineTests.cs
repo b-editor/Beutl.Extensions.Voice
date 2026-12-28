@@ -534,10 +534,10 @@ public class HttpVoiceEngineTests
             await Settle();
             view.FindControl<ScrollViewer>("EditorScroll")!.Offset = new Vector(0, double.MaxValue);
             await Settle();
-            foreach (var slider in voiceView.GetVisualDescendants().OfType<Slider>().Where(x => x.IsEffectivelyVisible))
+            foreach (var number in voiceView.GetVisualDescendants().OfType<NumberField>().Where(x => x.IsEffectivelyVisible))
             {
-                Assert.That(slider.Bounds.Width, Is.GreaterThan(60));
-                Assert.That(slider.Bounds.Right, Is.LessThanOrEqualTo(((Control)slider.Parent!).Bounds.Width));
+                Assert.That(number.Bounds.Width, Is.GreaterThan(100));
+                Assert.That(number.Bounds.Right, Is.LessThanOrEqualTo(((Control)number.Parent!).Bounds.Width));
             }
             Capture(window, $"aivis-{width}-{(light ? "light" : "dark")}");
             model.SelectedEngine.Value = model.Engines.Value.Single(x => x.IsCore);
