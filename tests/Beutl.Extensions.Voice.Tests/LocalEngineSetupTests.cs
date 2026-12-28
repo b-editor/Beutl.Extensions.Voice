@@ -43,7 +43,7 @@ public class LocalEngineSetupTests
     [TestCase("linux")]
     public void Finds_installed_applications_without_treating_missing_binaries_as_installed(string platform)
     {
-        foreach (var engine in LocalVoiceEngines.Known)
+        foreach (var engine in LocalVoiceEngines.Known.Where(engine => engine.HasApplication))
         {
             string path = platform switch
             {
@@ -69,7 +69,7 @@ public class LocalEngineSetupTests
     public void Incomplete_mac_bundle_does_not_hide_an_installed_application()
     {
         string[] roots = [Path.Combine(_directory, "system"), Path.Combine(_directory, "user")];
-        foreach (var engine in LocalVoiceEngines.Known)
+        foreach (var engine in LocalVoiceEngines.Known.Where(engine => engine.HasApplication))
         {
             string[] bundles = roots.Select(root => Path.Combine(root, engine.ApplicationName + ".app")).ToArray();
             foreach (string bundle in bundles)

@@ -25,7 +25,7 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
     public override string DisplayName => "テキスト読み上げ MCP ツール";
 
     public override string? Capabilities =>
-        "Synthesizes speech with VOICEVOX-compatible engines and AquesTalkPlayer, adds it to the open scene with lip sync and subtitles, and edits engine user dictionaries. Tools are listed as Beutl.Extensions.Voice.voice_*; adding speech to a scene needs a running editor (pass instanceId).";
+        "Synthesizes speech with VOICEVOX-compatible engines, AquesTalkPlayer, Irodori-TTS and Chibi-TTS, adds it to the open scene with lip sync and subtitles, and edits user dictionaries. Tools are listed as Beutl.Extensions.Voice.voice_*; adding speech to a scene needs a running editor (pass instanceId).";
 
     public override IReadOnlyList<McpToolDefinition> Tools { get; } = CreateTools();
 
@@ -96,10 +96,10 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
         {
             engines = new[] { VoiceEngineConnection.Core }.Concat(VoiceEngineStore.Load()).Select(engine => new
             {
-                engineId = engine.Id, engine.Name, engine.IsCore,
-                kind = engine.IsCore ? "core" : engine.IsAquesTalkPlayer ? "aquestalkplayer" : "http",
-                url = engine.IsCore || engine.IsAquesTalkPlayer ? null : engine.Url,
+                engineId = engine.Id, engine.Name, engine.IsCore, engine.Kind,
+                url = engine.IsHttp ? engine.Url : null,
                 applicationPath = engine.IsAquesTalkPlayer ? engine.ApplicationPath : null,
+                hasApiKey = engine.IsHttp ? engine.ApiKey.Length > 0 : (bool?)null,
                 engine.Version, engine.Capabilities,
                 isInstalled = engine.IsCore ? (bool?)(loader?.IsInstalled == true) : null,
                 isLoaded = engine.IsCore ? (bool?)(loader?.IsLoaded == true) : null
@@ -138,6 +138,12 @@ public sealed partial class VoiceMcpToolExtension : McpToolExtension
                     speakerUuid = voice.SpeakerUuid, speakerName = voice.Name, modelVersion = voice.Version,
                     styles = voice.Styles.Select(style => new { styleId = style.Id, styleName = style.Name }).ToArray(),
                     aquesTalkPlayerVoice = values
+                }
+                : engine.IsIrodoriTts ? new
+                {
+                    speakerUuid = voice.SpeakerUuid, speakerName = voice.Name, modelVersion = voice.Version,
+                    styles = voice.Styles.Select(style => new { styleId = style.Id, styleName = style.Name }).ToArray(),
+                    acceptsVoiceCaption = voice.AcceptsVoiceCaption
                 }
                 : new
                 {

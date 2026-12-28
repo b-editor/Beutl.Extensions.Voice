@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Text.Json;
 using Beutl.Extensions.Voice.Models;
 using Beutl.Extensions.Voice.Services;
+using Beutl.RuntimeComponents;
 using Reactive.Bindings;
 
 namespace Beutl.Extensions.Voice.ViewModels;
@@ -10,6 +11,7 @@ public sealed class LocalEngineCandidateViewModel(LocalVoiceEngine engine)
 {
     internal const string UseText = "読み上げで使う";
     internal const string StartText = "起動して使う";
+    internal const string DownloadText = "ダウンロードして使う";
 
     public LocalVoiceEngine Engine { get; } = engine;
     public ReactivePropertySlim<string?> ApplicationPath { get; } = new();
@@ -19,9 +21,15 @@ public sealed class LocalEngineCandidateViewModel(LocalVoiceEngine engine)
     public ReactivePropertySlim<string> ActionText { get; } = new(UseText);
     public ReactivePropertySlim<bool> CanUse { get; } = new();
     public ReactivePropertySlim<bool> IsRegistered { get; } = new();
+    // Of an engine that Beutl installs: whether it is doing that, and how much of it is done, from 0 to 1.
+    public ReactivePropertySlim<bool> IsInstalling { get; } = new();
+    public ReactivePropertySlim<bool> IsIndeterminate { get; } = new();
+    public ReactivePropertySlim<double> Progress { get; } = new();
     internal bool IsUserSelected { get; set; }
     internal VoiceEngineConnection? Connection { get; set; }
     internal bool Started { get; set; }
+
+    public void CancelInstallation() => Engine.GetInstaller().Cancel();
 }
 
 public sealed class LocalEngineSetupViewModel : IDisposable
@@ -58,6 +66,14 @@ public sealed class LocalEngineSetupViewModel : IDisposable
             var aquesTalkPlayer = AquesTalkPlayerEngine.Registered();
             await Task.WhenAll(Engines.Select(async entry =>
             {
+                if (!entry.Engine.HasApplication)
+                {
+                    var installer = entry.Engine.GetInstaller();
+                    CheckInstallation(entry, installer);
+                    // One that was started before, or in Beutl's settings, is shown here and can be stopped here, too.
+                    if (installer.Status.State == RuntimeComponentState.Installing) _ = Install(entry, installer, CancellationToken.None);
+                    return;
+                }
                 entry.Status.Value = "確認中…";
                 var registered = entry.Engine.IsAquesTalkPlayer ? aquesTalkPlayer : FindStoredConnection(entry);
                 // A registered app stays where the user put it, even when another copy is found; a moved or removed
@@ -84,6 +100,25 @@ public sealed class LocalEngineSetupViewModel : IDisposable
 
     private static VoiceEngineConnection? FindStoredConnection(LocalEngineCandidateViewModel entry) =>
         VoiceEngineStore.FindByUrl(VoiceEngineStore.Load(), entry.Engine.Url);
+
+    // Its files are all there is to check of an engine that this extension speaks itself.
+    private static void CheckInstallation(LocalEngineCandidateViewModel entry, RuntimeComponentInstaller installer)
+    {
+        var component = (EngineComponent)installer.Component;
+        bool installed = component.IsInstalled;
+        var obstacle = component.FindObstacle();
+        entry.IsRegistered.Value = component.Registered() != null;
+        entry.IsInstalling.Value = false;
+        entry.ActionText.Value = installed ? LocalEngineCandidateViewModel.UseText : LocalEngineCandidateViewModel.DownloadText;
+        entry.CanUse.Value = obstacle == null;
+        entry.Status.Value = obstacle?.Message ?? (installed ? "使用できます。"
+            : installer.Status.Failure is { } failure ? $"インストールできませんでした: {failure.Message}"
+            : $"モデル（約{DescribeSize(component.DownloadSize)}）をダウンロードすると使えます。");
+    }
+
+    // In the units of Beutl's settings.
+    private static string DescribeSize(long bytes) =>
+        bytes >= 1 << 30 ? $"{bytes / (double)(1 << 30):0.0} GB" : $"{Math.Ceiling(bytes / (double)(1 << 20)):0} MB";
 
     // AquesTalkPlayer runs only to speak, so finding it and reading its presets is all there is to check.
     private static async Task CheckAquesTalkPlayer(LocalEngineCandidateViewModel entry, VoiceEngineConnection? stored,
@@ -167,6 +202,8 @@ public sealed class LocalEngineSetupViewModel : IDisposable
         CancellationToken cancellationToken = default)
     {
         if (_disposed || IsBusy.Value) return false;
+        // The other engines can still be used while one is installed.
+        if (!entry.Engine.HasApplication) return await Install(entry, entry.Engine.GetInstaller(), cancellationToken);
         IsBusy.Value = true;
         Message.Value = "";
         entry.Started = false;
@@ -235,6 +272,52 @@ public sealed class LocalEngineSetupViewModel : IDisposable
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception ex) { if (!_disposed) Message.Value = entry.Status.Value = $"追加できませんでした: {ex.Message}"; }
         return false;
+    }
+
+    // Installs the engine where it is not, and registers it. Leaving this page only stops showing it, as Beutl shows it as well.
+    private async Task<bool> Install(LocalEngineCandidateViewModel entry, RuntimeComponentInstaller installer, CancellationToken cancellationToken)
+    {
+        if (entry.IsInstalling.Value) return false;
+        Message.Value = "";
+        entry.IsInstalling.Value = true;
+        entry.CanUse.Value = false;
+        // The installer tells it on threads of the pool.
+        IProgress<RuntimeComponentStatus> progress = new Progress<RuntimeComponentStatus>(Show);
+        installer.StatusChanged += progress.Report;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+        string? problem = null;
+        try
+        {
+            Show(installer.Status);
+            var result = await installer.InstallAsync(reinstall: false, linked.Token);
+            if (result.IsInstalled)
+            {
+                SelectedConnection = await Task.Run(((EngineComponent)installer.Component).Register, linked.Token);
+                return true;
+            }
+            if (result.Failure is { Kind: RuntimeComponentFailureKind.Declined }) problem = "ダウンロードを中止しました。";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (_disposed) { }
+        catch (Exception ex) { problem = $"追加できませんでした: {ex.Message}"; }
+        finally
+        {
+            installer.StatusChanged -= progress.Report;
+            if (!_disposed)
+            {
+                CheckInstallation(entry, installer);
+                if (problem != null) entry.Status.Value = problem;
+            }
+        }
+        return false;
+
+        void Show(RuntimeComponentStatus status)
+        {
+            if (!entry.IsInstalling.Value) return;
+            entry.IsIndeterminate.Value = status.Progress.Fraction == null;
+            entry.Progress.Value = status.Progress.Fraction ?? 0;
+            entry.Status.Value = CoreInstallStatus.DescribeProgress(status.Progress);
+        }
     }
 
     public void Dispose()

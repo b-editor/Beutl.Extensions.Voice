@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Beutl.Extensions.Voice.Models;
 
 public sealed record VoicePreset
@@ -19,4 +21,8 @@ public sealed record VoiceGeneration
     public Guid? PresetId { get; init; }
     public string? PresetName { get; init; }
     public string AudioQueryJson { get; init; } = "";
+
+    // The text as it is heard, for captions and names.
+    [JsonIgnore]
+    public string SpokenText => Settings.Irodori == null ? Text : IrodoriVoice.RemoveTags(Text);
 }

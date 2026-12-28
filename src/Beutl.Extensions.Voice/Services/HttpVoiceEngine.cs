@@ -7,7 +7,8 @@ using Beutl.Extensions.Voice.Models;
 
 namespace Beutl.Extensions.Voice.Services;
 
-// VOICEVOX-compatible protocol, including engines that advertise different editing capabilities.
+// Engines at a URL. Most speak the VOICEVOX-compatible protocol here, including engines that advertise different editing
+// capabilities; Irodori-TTS-Server has its own in IrodoriTtsServer.
 internal static class HttpVoiceEngine
 {
     private static readonly HttpClient s_client = new() { Timeout = TimeSpan.FromMinutes(5) };
@@ -25,6 +26,19 @@ internal static class HttpVoiceEngine
         CancellationToken cancellationToken = default)
     {
         connection = connection with { Url = NormalizeUrl(connection.Url) };
+        if (connection.IsIrodoriTts) return await IrodoriTtsServer.DiscoverAsync(connection, cancellationToken);
+        try { return await DiscoverCompatibleAsync(connection, cancellationToken); }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            // A URL is registered without saying which API is there.
+            if (!await IrodoriTtsServer.IsServerAsync(connection, cancellationToken)) throw;
+            return await IrodoriTtsServer.DiscoverAsync(connection, cancellationToken);
+        }
+    }
+
+    private static async Task<VoiceEngineConnection> DiscoverCompatibleAsync(VoiceEngineConnection connection,
+        CancellationToken cancellationToken)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         var speakersTask = GetJsonAsync(connection, "speakers", false, timeout.Token);
@@ -69,6 +83,7 @@ internal static class HttpVoiceEngine
     public static async Task<AudioQueryModel> CreateQueryAsync(string text, VoiceSettings settings, CancellationToken cancellationToken)
     {
         var (connection, resolved) = await ResolveAsync(settings, cancellationToken);
+        if (connection.IsIrodoriTts) throw new NotSupportedException(VoiceSynthesisService.NoIrodoriAnalysis);
         return await CreateQueryAsync(connection, text, resolved.StyleId, cancellationToken);
     }
 
@@ -96,7 +111,9 @@ internal static class HttpVoiceEngine
         AudioQueryModel? query, CancellationToken cancellationToken)
     {
         var (connection, resolved) = await ResolveAsync(settings, cancellationToken);
-        return await SynthesizeAsync(connection, text, resolved, query, cancellationToken);
+        return connection.IsIrodoriTts
+            ? await IrodoriTtsServer.SynthesizeAsync(connection, text, resolved, cancellationToken)
+            : await SynthesizeAsync(connection, text, resolved, query, cancellationToken);
     }
 
     internal static async Task<VoiceSynthesisResult> SynthesizeAsync(VoiceEngineConnection connection, string text,

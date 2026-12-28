@@ -73,7 +73,7 @@ internal static class VoiceSubtitles
         ObjectRegenerator.Regenerate(template, out Element caption);
         var controller = speech.Objects.OfType<TtsController>().Single();
         // Speech downloaded from a site has its text but no generation settings.
-        string text = controller.Generation.Value?.Text ?? controller.Text.Value;
+        string text = controller.Generation.Value?.SpokenText ?? controller.Text.Value;
         var targets = GetTextTargets(caption);
         var bindings = targets.Select(target => new SubtitleTextBinding(target.Id.Value,
             target.Text.Value?.Contains(Placeholder, StringComparison.Ordinal) == true ? target.Text.Value : Placeholder)).ToArray();

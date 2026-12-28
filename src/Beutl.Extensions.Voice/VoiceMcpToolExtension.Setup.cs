@@ -14,6 +14,8 @@ public sealed partial class VoiceMcpToolExtension
     internal IReadOnlyList<LocalVoiceEngine> LocalEngines { get; set; } = LocalVoiceEngines.Available;
     internal Func<LocalVoiceEngine, string?> FindLocalEngineApplication { get; set; } = LocalVoiceEngines.FindApplication;
     internal Action<string> StartLocalEngine { get; set; } = LocalVoiceEngines.StartApplication;
+    // A large download outlasts a tool call, which hosts and agents end after a minute or so.
+    internal TimeSpan InstallWait { get; set; } = TimeSpan.FromSeconds(45);
 
     private async Task<McpToolResult> DiscoverEngines(CancellationToken cancellationToken)
     {
@@ -34,6 +36,7 @@ public sealed partial class VoiceMcpToolExtension
         VoiceEngineConnection? aquesTalk)
     {
         var engine = entry.Engine;
+        if (!engine.HasApplication) return DescribeInstalledEngine(entry, engine.GetInstaller());
         var stored = engine.IsAquesTalkPlayer ? aquesTalk : VoiceEngineStore.FindByUrl(registered, engine.Url);
         // AquesTalkPlayer is not a running service. Its presets are read directly so setup can report how many exist.
         var live = engine.IsAquesTalkPlayer && entry.ApplicationPath.Value is { } path
@@ -43,8 +46,7 @@ public sealed partial class VoiceMcpToolExtension
             : entry.Connection != null ? "running" : entry.ApplicationPath.Value != null ? "stopped" : "not_found";
         return new
         {
-            engineKey = engine.Key, engine.Name, engine.ApplicationName,
-            kind = engine.IsAquesTalkPlayer ? "aquestalkplayer" : "http",
+            engineKey = engine.Key, engine.Name, engine.ApplicationName, engine.Kind,
             url = engine.IsAquesTalkPlayer ? null : engine.Url,
             downloadUrl = engine.DownloadUrl,
             applicationPath = entry.ApplicationPath.Value,
@@ -58,6 +60,51 @@ public sealed partial class VoiceMcpToolExtension
             voiceCount = (live ?? stored)?.Voices.Length,
             detail = entry.Status.Value
         };
+    }
+
+    // This extension speaks these engines itself, from files that setup has Beutl install.
+    private static object DescribeInstalledEngine(LocalEngineCandidateViewModel entry, RuntimeComponentInstaller installer)
+    {
+        var component = (EngineComponent)installer.Component;
+        var stored = component.Registered();
+        var status = installer.Status;
+        bool installing = status.State == RuntimeComponentState.Installing;
+        var (state, action) = component.FindObstacle() != null ? ("unsupported", null) : installing ? ("installing", "wait")
+            : component.IsInstalled ? ("ready", "use") : (status.Failure != null ? "failed" : component.IsCanceled ? "cancelled" : "not_installed", (string?)"download");
+        return new
+        {
+            engineKey = entry.Engine.Key, entry.Engine.Name, entry.Engine.ApplicationName, entry.Engine.Kind,
+            url = (string?)null, downloadUrl = entry.Engine.DownloadUrl, applicationPath = (string?)null,
+            isRegistered = stored != null, engineId = stored?.Id, isRunning = (bool?)null, state, action,
+            downloadMegabytes = (long)Math.Ceiling(component.DownloadSize / 1e6),
+            downloadProgress = installing ? DescribeProgress(status) : null,
+            canSetUp = entry.CanUse.Value || installing, version = stored?.Version, voiceCount = stored?.Voices.Length, detail = entry.Status.Value
+        };
+    }
+
+    // Null while something else than the download is done.
+    private static double? DescribeProgress(RuntimeComponentStatus status) =>
+        status.Progress.Fraction is { } fraction ? Math.Round(fraction, 3) : null;
+
+    private async Task<McpToolResult> InstallEngine(LocalVoiceEngine engine, RuntimeComponentInstaller installer, CancellationToken cancellationToken)
+    {
+        var installation = installer.InstallAsync(reinstall: false, CancellationToken.None);
+        await Task.WhenAny(installation, Task.Delay(InstallWait, cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!installation.IsCompleted)
+            return Json(new
+            {
+                engineKey = engine.Key, engine.Kind, engine.Name, isRegistered = false, state = "installing",
+                downloadProgress = DescribeProgress(installer.Status), detail = CoreInstallStatus.DescribeProgress(installer.Status.Progress),
+                note = Listed("インストールはバックグラウンドで続きます。voice_discover_enginesで進捗を確認し、終わったら、voice_setup_engineをもう一度呼び出してください。")
+            });
+        var result = await installation;
+        if (!result.IsInstalled)
+            throw new InvalidOperationException(result.Failure is { Kind: RuntimeComponentFailureKind.Declined }
+                ? $"{engine.Name}のインストールは中止されました。続けるかどうかをユーザーに確認してください。"
+                : $"{engine.Name}をインストールできませんでした。{result.Failure?.Message}");
+        var connection = await Task.Run(((EngineComponent)installer.Component).Register, cancellationToken);
+        return Registered(engine, connection, isRunning: false, started: false, "使用できます。");
     }
 
     private static VoiceEngineConnection? TryDiscoverAquesTalk(string path, VoiceEngineConnection? registered)
@@ -81,6 +128,9 @@ public sealed partial class VoiceMcpToolExtension
             ? pathValue.GetString()?.Trim() : null;
         if (requestedPath is { Length: 0 })
             throw new ArgumentException("applicationPathにはアプリまたはエンジンの場所を指定してください。");
+        if (requestedPath != null && !engine.HasApplication)
+            throw new ArgumentException($"{engine.Name}にはアプリの場所がありません。applicationPathを指定せずに呼び出してください。");
+        if (!engine.HasApplication) return await InstallEngine(engine, engine.GetInstaller(), cancellationToken);
         if (requestedPath != null)
         {
             var resolved = LocalVoiceEngines.ResolveChosenApplication(engine, requestedPath, LocalVoiceEngines.CurrentPlatform);
@@ -116,19 +166,18 @@ public sealed partial class VoiceMcpToolExtension
 
         var connection = model.SelectedConnection
             ?? throw new InvalidOperationException($"{engine.Name}を登録できませんでした。");
-        bool isRunning = !engine.IsAquesTalkPlayer && entry.Connection != null;
-        return Json(new
+        return Registered(engine, connection, connection.IsHttp && entry.Connection != null, entry.Started, entry.Status.Value);
+    }
+
+    private static McpToolResult Registered(LocalVoiceEngine engine, VoiceEngineConnection connection, bool isRunning, bool started, string detail) =>
+        Json(new
         {
-            engineId = connection.Id, engineKey = engine.Key,
-            kind = engine.IsAquesTalkPlayer ? "aquestalkplayer" : "http",
-            connection.Name, url = engine.IsAquesTalkPlayer ? null : connection.Url,
+            engineId = connection.Id, engineKey = engine.Key, connection.Kind,
+            connection.Name, url = connection.IsHttp ? connection.Url : null,
             connection.ApplicationPath, connection.Version, connection.Capabilities,
             voiceCount = connection.Voices.Length,
-            isRegistered = true, isRunning,
-            started = entry.Started,
-            detail = entry.Status.Value
+            isRegistered = true, isRunning, started, detail
         });
-    }
 
     private static McpToolResult InstallCore(JsonElement arguments)
     {

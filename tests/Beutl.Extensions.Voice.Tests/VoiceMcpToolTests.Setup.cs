@@ -16,7 +16,7 @@ public partial class VoiceMcpToolTests
         Assert.That(setup.InputSchema.GetProperty("required").EnumerateArray().Select(item => item.GetString()),
             Is.EquivalentTo(new[] { "engineKey" }));
         Assert.That(properties.GetProperty("engineKey").GetProperty("enum").EnumerateArray().Select(item => item.GetString()),
-            Is.EquivalentTo(new[] { "voicevox", "aivisspeech", "sharevox", "aquestalkplayer" }));
+            Is.EquivalentTo(new[] { "voicevox", "aivisspeech", "sharevox", "aquestalkplayer", "irodori-tts", "chibi-tts" }));
         Assert.That(properties.GetProperty("launch").GetProperty("default").GetBoolean(), Is.True);
         var install = _extension.Tools.Single(tool => tool.Name == "voice_install_core");
         Assert.That(install.InputSchema.GetProperty("properties").GetProperty("force")

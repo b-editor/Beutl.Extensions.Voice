@@ -7,6 +7,7 @@ using Beutl.Extensions.Voice.Models;
 using Beutl.Extensions.Voice.Operators;
 using Beutl.Extensions.Voice.Services;
 using Beutl.Logging;
+using Beutl.Media.Decoding;
 using Beutl.ProjectSystem;
 using Microsoft.Extensions.Logging;
 using Reactive.Bindings;
@@ -20,6 +21,8 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
     private readonly ILogger _logger = Log.CreateLogger<TtsControllerViewModel>();
     private HistoryManager? _history;
     private EditorConfig? _editorConfig;
+    private DecoderRegistry? _decoders;
+    protected override DecoderRegistry? Decoders => _decoders;
     private CancellationTokenSource? _regenerationCancellation;
     private bool _writingDraft;
 
@@ -275,6 +278,7 @@ public partial class TtsControllerViewModel : VoiceEditorViewModel, IPropertyEdi
             _lipSyncHistory.Disposable = _history?.StateChanged.Subscribe(_ => RefreshLipSyncStatus());
             HasEditor.Value = _history != null;
             _editorConfig = (services.GetService(typeof(GlobalConfiguration)) as GlobalConfiguration)?.EditorConfig;
+            _decoders = services.GetService(typeof(DecoderRegistry)) as DecoderRegistry;
             _editorTemplates = VoiceTemplates.Loader(services);
             RefreshLipSyncStatus();
             RefreshLipSyncChoices();

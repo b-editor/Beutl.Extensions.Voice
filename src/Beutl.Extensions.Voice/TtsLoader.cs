@@ -93,6 +93,7 @@ public class TtsLoader : Extension
         _installNotification?.Dispose();
         _installNotification = null;
         s_notifications = null;
+        IrodoriTtsEngine.StopIfIdle();
         base.Unload(context);
     }
 

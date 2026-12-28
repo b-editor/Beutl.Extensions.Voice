@@ -64,7 +64,7 @@ internal static class VoiceRegenerationService
         var previousDraft = controller.Draft.Value;
         var previousName = element.Name.Value;
         var previousLength = element.Length.Value;
-        var subtitleUpdates = VoiceSubtitles.PrepareUpdate(controller, request.Text);
+        var subtitleUpdates = VoiceSubtitles.PrepareUpdate(controller, request.SpokenText);
         _ = VoiceSynthesisService.GetOutputDirectory(scene);
         string? path = null;
         bool committed = false;
@@ -91,7 +91,7 @@ internal static class VoiceRegenerationService
                 if (resampling is { } added) VoiceElementFactory.AddResampling(sound, added);
                 var captionEnd = VoiceSubtitles.Update(controller, subtitleUpdates, length);
                 sound.Source.Value = nextSource;
-                element.Name.Value = VoiceElementFactory.Name(request.Text);
+                element.Name.Value = VoiceElementFactory.Name(request.SpokenText);
                 element.Length.Value = length;
                 // Switch characters before extending, so the previous link keeps its range and the new one grows.
                 updateLipSync?.Invoke();

@@ -557,7 +557,7 @@ public class HttpVoiceEngineTests
             flyout.Hide();
 
             flyout = await OpenConnectionEditor("接続先を編集…");
-            ((StackPanel)flyout.Content!).Children.OfType<TextBox>().Last().Text = server.Url;
+            ((StackPanel)flyout.Content!).Children.OfType<TextBox>().Single(x => x.Name == "ConnectionUrlInput").Text = server.Url;
             await Save(flyout);
             Assert.That(flyout.IsOpen, Is.False, model.ConnectionMessage.Value);
             Assert.That(VoiceEngineStore.Load().Single().Id, Is.EqualTo(connectionId));
@@ -571,6 +571,7 @@ public class HttpVoiceEngineTests
     [TestCase("VOICE_HTTP_VOICEVOX_URL")]
     [TestCase("VOICE_HTTP_AIVIS_URL")]
     [TestCase("VOICE_HTTP_SHAREVOX_URL")]
+    [TestCase("VOICE_HTTP_IRODORI_URL")]
     public async Task Native_http_engine_generates_regenerates_and_imports_a_script(string variable)
     {
         string? url = Environment.GetEnvironmentVariable(variable);

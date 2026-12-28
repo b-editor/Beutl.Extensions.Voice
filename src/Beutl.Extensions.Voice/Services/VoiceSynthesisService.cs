@@ -14,6 +14,8 @@ internal sealed record VoiceSynthesisResult(byte[] Wave, AudioQueryModel? Query,
 
 internal static class VoiceSynthesisService
 {
+    internal const string NoIrodoriAnalysis = "Irodori-TTSは読みとアクセントの解析に対応していません。";
+
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
@@ -31,6 +33,8 @@ internal static class VoiceSynthesisService
         CancellationToken cancellationToken = default)
     {
         if (settings.IsAquesTalkPlayer) return Task.Run(() => AnalyzeAccents(text), cancellationToken);
+        if (settings.IsChibiTts) return Task.Run(() => ChibiTtsEngine.CreateQuery(text), cancellationToken);
+        if (settings.IsLocalIrodoriTts) throw new NotSupportedException(NoIrodoriAnalysis);
         if (settings.EngineId != VoiceSettings.CoreEngineId)
             return HttpVoiceEngine.CreateQueryAsync(text, settings, cancellationToken);
         return Task.Run(() => CreateCoreQuery(text, settings), cancellationToken);
@@ -44,6 +48,9 @@ internal static class VoiceSynthesisService
         if (settings.IsAquesTalkPlayer)
             return Task.Run(() => AquesTalkPlayerEngine.SynthesizeAsync(text, settings,
                 settings.AnalyzeWithVoiceVox ? query ?? AnalyzeAccents(text) : null, cancellationToken), cancellationToken);
+        if (settings.IsChibiTts) return Task.Run(() => ChibiTtsEngine.Synthesize(text, settings, query), cancellationToken);
+        if (settings.IsLocalIrodoriTts)
+            return Task.Run(() => IrodoriTtsEngine.SynthesizeAsync(text, settings, cancellationToken), cancellationToken);
         if (settings.EngineId != VoiceSettings.CoreEngineId)
             return HttpVoiceEngine.SynthesizeAsync(text, settings, query, cancellationToken);
         return Task.Run(() => SynthesizeCore(text, settings, query), cancellationToken);
@@ -52,8 +59,8 @@ internal static class VoiceSynthesisService
     public static Task<List<AccentPhraseModel>> ReplaceMoraPitchAsync(List<AccentPhraseModel> phrases,
         VoiceSettings settings, CancellationToken cancellationToken = default)
     {
-        // AquesTalkPlayer takes the accents without pitches, which stay as they are.
-        if (settings.IsAquesTalkPlayer) return Task.FromResult(phrases);
+        // AquesTalkPlayer and Chibi-TTS take the accents without pitches, which stay as they are.
+        if (settings.IsAquesTalkPlayer || settings.IsChibiTts) return Task.FromResult(phrases);
         if (settings.EngineId != VoiceSettings.CoreEngineId)
             return HttpVoiceEngine.ReplaceMoraPitchAsync(phrases, settings, cancellationToken);
         return Task.Run(() =>
@@ -67,10 +74,13 @@ internal static class VoiceSynthesisService
         }, cancellationToken);
     }
 
-    // A registered engine's voices as the engine has them now: AquesTalkPlayer's presets or an HTTP engine's speakers.
+    // A registered engine's voices as the engine has them now: AquesTalkPlayer's presets, those of Chibi-TTS's model, the
+    // recordings Irodori-TTS imitates or an HTTP engine's speakers.
     public static Task<VoiceEngineConnection> DiscoverAsync(VoiceEngineConnection connection,
         CancellationToken cancellationToken = default) => connection.IsAquesTalkPlayer
         ? Task.Run(() => AquesTalkPlayerEngine.Discover(connection.ApplicationPath, connection), cancellationToken)
+        : connection.IsChibiTts ? Task.Run(() => ChibiTtsEngine.Discover(connection), cancellationToken)
+        : connection.IsLocalIrodoriTts ? Task.Run(() => IrodoriTtsEngine.Discover(connection), cancellationToken)
         : HttpVoiceEngine.DiscoverAsync(connection, cancellationToken);
 
     private static AudioQueryModel CreateCoreQuery(string text, VoiceSettings settings)

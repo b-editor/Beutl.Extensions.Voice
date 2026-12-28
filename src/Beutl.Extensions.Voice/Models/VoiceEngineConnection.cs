@@ -14,6 +14,12 @@ public sealed record VoiceEngineConnection
     public string ApplicationPath { get; init; } = "";
     public string EngineUuid { get; init; } = "";
     public string Version { get; init; } = "";
+    // Whether this is Irodori-TTS, on this computer or, at the URL, Irodori-TTS-Server.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsIrodoriTts { get; init; }
+    // What the server at the URL asks for, if it does. VoiceEngineStore keeps it apart from the list of engines.
+    [JsonIgnore]
+    public string ApiKey { get; init; } = "";
     public VoiceEngineCapabilities Capabilities { get; init; } = new();
     public VoiceMetadata[] Voices { get; init; } = [];
 
@@ -23,9 +29,28 @@ public sealed record VoiceEngineConnection
     [JsonIgnore]
     public bool IsAquesTalkPlayer => Id == VoiceSettings.AquesTalkPlayerEngineId;
 
-    // Where the engine is: its URL, or the app that speaks.
+    // These two are spoken by this extension, from the files in ApplicationPath that it downloaded.
     [JsonIgnore]
-    public string Location => IsAquesTalkPlayer ? ApplicationPath : Url;
+    public bool IsChibiTts => Id == VoiceSettings.ChibiTtsEngineId;
+
+    [JsonIgnore]
+    public bool IsLocalIrodoriTts => Id == VoiceSettings.IrodoriTtsEngineId;
+
+    // Whether the engine is a server at Url, rather than one of which there is a single registration.
+    [JsonIgnore]
+    public bool IsHttp => !IsCore && !IsAquesTalkPlayer && !IsChibiTts && !IsLocalIrodoriTts;
+
+    // The name MCP tools give the kind of engine.
+    [JsonIgnore]
+    public string Kind => IsCore ? "core" : IsAquesTalkPlayer ? "aquestalkplayer" : IsChibiTts ? "chibi-tts"
+        : IsLocalIrodoriTts ? "irodori-tts" : IsIrodoriTts ? "irodori-tts-server" : "http";
+
+    // Where the engine is: its URL, the app that speaks, or its model files.
+    [JsonIgnore]
+    public string Location => IsHttp ? Url : ApplicationPath;
+
+    // What a control or a log shows of it, which must not be the API key.
+    public override string ToString() => Name;
 }
 
 public sealed record VoiceEngineCapabilities

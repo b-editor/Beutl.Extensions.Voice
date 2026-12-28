@@ -15,6 +15,7 @@ using Beutl.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Reactive.Bindings;
+using Reactive.Bindings.Extensions;
 
 namespace Beutl.Extensions.Voice.ViewModels;
 
@@ -25,9 +26,12 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
     private readonly IReadOnlyReactiveProperty<MediaTime> _currentTime;
     private readonly HistoryManager _historyManager;
     private readonly DecoderRegistry _decoders;
+    protected override DecoderRegistry Decoders => _decoders;
     private readonly INotificationService? _notifications;
     private readonly EditorConfig? _editorConfig;
     private readonly Func<string, VoiceSettings, AudioQueryModel?, Task<VoiceSynthesisResult>> _synthesize;
+    // Irodori-TTS can take long, and not every device repeats its speech exactly, so what was heard is what is added.
+    private (string Text, VoiceSettings Settings, VoiceSynthesisResult Output)? _previewed;
 
     public TtsTabViewModel(TtsTabExtension extension, IEditorContext editorContext)
         : this(extension, editorContext, (text, settings, query) => VoiceSynthesisService.SynthesizeAsync(text, settings, query)) { }
@@ -51,6 +55,8 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
         Subtitles.Refresh();
         WebVoices = new WebVoiceAssignmentsViewModel(_scene, templates: templates);
         InitializePresets();
+        // The same name can stand for another recording by now, or the same connection for another server.
+        Engines.Subscribe(_ => _previewed = null).AddTo(_subscriptions);
         Script = new ScriptImportViewModel(editorContext,
             (text, settings) => synthesize(text, settings, null));
     }
@@ -86,7 +92,8 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
             var subtitleTemplate = VoiceSubtitles.Load(Subtitles.CaptureTemplate());
             Message.Value = "";
             string directory = VoiceSynthesisService.GetOutputDirectory(_scene);
-            var output = await _synthesize(request.Text, request.Settings, query);
+            var output = _previewed is { } previewed && previewed.Text == request.Text && previewed.Settings == request.Settings
+                ? previewed.Output : await _synthesize(request.Text, request.Settings, query);
             if (_disposed) return;
             Directory.CreateDirectory(directory);
             path = Path.Combine(directory, $"{Guid.NewGuid()}.wav");
@@ -125,13 +132,10 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
     public async Task Play()
     {
         if (IsGenerating.Value || CaptureRequest() is not { } request) return;
-        var query = CopyCurrentQuery();
         IsGenerating.Value = true;
         try
         {
-            var output = await _synthesize(request.Text, request.Settings, query);
-            if (_disposed) return;
-            PublishQuery(request.Text, request.Settings, output.Query);
+            if (await SynthesizePreview(request.Text, request.Settings) is not { } output) return;
             using var player = new SimpleWavePlayer(PreviewWave(output), _notifications);
             await player.Play(default);
         }
@@ -145,6 +149,15 @@ public partial class TtsTabViewModel : VoiceEditorViewModel, IToolContext
         {
             IsGenerating.Value = false;
         }
+    }
+
+    internal async Task<VoiceSynthesisResult?> SynthesizePreview(string text, VoiceSettings settings)
+    {
+        var output = await _synthesize(text, settings, CopyCurrentQuery());
+        if (_disposed) return null;
+        _previewed = settings.Irodori != null ? (text, settings, output) : null;
+        PublishQuery(text, settings, output.Query);
+        return output;
     }
 
     // Speech that is resampled on the timeline plays converted to the scene's rate in the same way.

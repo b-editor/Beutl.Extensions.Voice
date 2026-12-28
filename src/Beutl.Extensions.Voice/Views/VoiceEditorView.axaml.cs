@@ -3,6 +3,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Beutl.Extensions.Voice.ViewModels;
 
@@ -24,10 +25,12 @@ public partial class VoiceEditorView : UserControl
     public VoiceEditorView()
     {
         InitializeComponent();
-        // One history entry per slider gesture, including keyboard adjustments.
+        // One history entry per slider gesture, including keyboard adjustments, and per visit to a text box.
         AddHandler(PointerReleasedEvent, (_, _) => (DataContext as VoiceEditorViewModel)?.ConfirmEdit(),
             RoutingStrategies.Bubble, handledEventsToo: true);
-        AddHandler(KeyUpEvent, (_, _) => (DataContext as VoiceEditorViewModel)?.ConfirmEdit(),
+        AddHandler(KeyUpEvent, (_, e) => { if (e.Source is not TextBox) (DataContext as VoiceEditorViewModel)?.ConfirmEdit(); },
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(LostFocusEvent, (_, e) => { if (e.Source is TextBox) (DataContext as VoiceEditorViewModel)?.ConfirmEdit(); },
             RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
@@ -48,14 +51,37 @@ public partial class VoiceEditorView : UserControl
     private void EditConnectionClick(object? sender, RoutedEventArgs e) => ShowConnectionEditor(edit: true);
     private async void InstallCoreClick(object? sender, RoutedEventArgs e) => await VoiceVoxInstallDialog.ShowFor(this);
 
+    private async void AddReferenceClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not VoiceEditorViewModel model || TopLevel.GetTopLevel(this) is not { } topLevel) return;
+        try
+        {
+            var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "参照音声を選択", AllowMultiple = false,
+                FileTypeFilter = [new("音声・動画") { Patterns = ["*.wav", "*.mp3", "*.m4a", "*.aac", "*.flac", "*.ogg", "*.opus", "*.mp4", "*.mov"] },
+                    FilePickerFileTypes.All]
+            });
+            if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) await model.AddReference(path);
+        }
+        catch (Exception ex) { model.Message.Value = $"参照音声を追加できませんでした: {ex.Message}"; }
+    }
+
+    private async void DeleteReferenceClick(object? sender, RoutedEventArgs e)
+    {
+        DeleteReferenceButton.Flyout?.Hide();
+        if (DataContext is VoiceEditorViewModel model) await model.DeleteReference();
+    }
+
     private void ShowConnectionEditor(bool edit)
     {
         if (DataContext is not VoiceEditorViewModel model) return;
         var connection = edit ? model.SelectedEngine.Value : null;
-        if (connection is { IsCore: true } or { IsAquesTalkPlayer: true }) return;
+        if (connection is { IsHttp: false }) return;
         bool restoreMissing = connection != null && model.IsMissingConnection(connection.Id);
         var name = new TextBox { Name = "ConnectionNameInput", Text = connection?.Name, PlaceholderText = "表示名（省略可）" };
         var url = new TextBox { Name = "ConnectionUrlInput", Text = connection?.Url, PlaceholderText = "http://127.0.0.1:50021" };
+        var apiKey = new TextBox { Name = "ConnectionApiKeyInput", Text = connection?.ApiKey, PasswordChar = '●', PlaceholderText = "なし" };
         var save = new Button { Name = "SaveConnectionButton", Content = "接続して保存", Classes = { "accent" } };
         model.ConnectionMessage.Value = "";
         var status = new TextBlock
@@ -68,14 +94,15 @@ public partial class VoiceEditorView : UserControl
             Content = new StackPanel
             {
                 Width = 260, Spacing = 8,
-                Children = { new TextBlock { Text = "VOICEVOX互換エンジンの接続先" }, name,
-                    new TextBlock { Text = "送信先URL" }, url, save, status }
+                Children = { new TextBlock { Text = "VOICEVOX互換エンジン・Irodori-TTS-Serverの接続先", TextWrapping = Avalonia.Media.TextWrapping.Wrap }, name,
+                    new TextBlock { Text = "送信先URL" }, url,
+                    new TextBlock { Text = "APIキー（Irodori-TTS-Serverに設定した場合）", TextWrapping = Avalonia.Media.TextWrapping.Wrap }, apiKey, save, status }
             }
         };
         save.Click += async (_, _) =>
         {
             save.IsEnabled = false;
-            bool saved = await model.SaveConnection(name.Text ?? "", url.Text ?? "", connection?.Id, restoreMissing);
+            bool saved = await model.SaveConnection(name.Text ?? "", url.Text ?? "", connection?.Id, restoreMissing, apiKey.Text ?? "");
             save.IsEnabled = true;
             if (saved) flyout.Hide();
         };

@@ -73,6 +73,25 @@
             </ComboBox>
         </Grid>
 
+        <StackPanel x:Name="ReferencePanel" Margin="8,0,8,8" Spacing="4" IsVisible="{Binding CanAddReference.Value}"
+                    IsEnabled="{Binding !IsConnecting.Value}">
+            <WrapPanel>
+                <Button x:Name="AddReferenceButton" Content="参照音声を追加…" Click="AddReferenceClick" Margin="0,0,8,4"
+                        ToolTip.Tip="録音した音声の声で読み上げます。30秒以上の、雑音の少ない録音が適しています（120秒まで使います）" />
+                <Button x:Name="DeleteReferenceButton" Content="この参照音声を削除" IsVisible="{Binding CanDeleteReference.Value}" Margin="0,0,0,4">
+                    <Button.Flyout>
+                        <Flyout>
+                            <StackPanel Spacing="8" MaxWidth="240">
+                                <TextBlock Text="{Binding SelectedVoice.Value.Name, StringFormat='参照音声「{0}」を削除しますか？', FallbackValue=''}" TextWrapping="Wrap" />
+                                <Button x:Name="ConfirmDeleteReferenceButton" Content="削除" Click="DeleteReferenceClick" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </WrapPanel>
+            <TextBlock Text="他人の声は、本人の許可を得た録音だけを使ってください。" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
         <StackPanel Margin="8,0,8,8" Spacing="4"
                     IsVisible="{Binding DictionaryNotice.Value, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
             <TextBlock Text="{Binding DictionaryNotice.Value}" TextWrapping="Wrap" FontSize="12" />
@@ -156,6 +175,33 @@
                                 AutomationProperties.Name="音程" Value="{Binding AquesTalkFrequencyScale.Value, Mode=TwoWay}" />
                         <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding AquesTalkFrequencyScale.Value, StringFormat={}{0:F0}}" />
                     </Grid>
+                </StackPanel>
+                <StackPanel x:Name="IrodoriTuning" Spacing="4" Margin="0,4,0,8" IsVisible="{Binding IsIrodoriTts.Value}">
+                    <TextBlock Text="話し方" />
+                    <TextBox x:Name="IrodoriStyleCaptionInput" TextWrapping="Wrap" AutomationProperties.Name="話し方"
+                             PlaceholderText="例: 明るく元気に、少し速めに話す"
+                             ToolTip.Tip="本文全体の話し方を、日本語か英語の文章で指定します"
+                             Text="{Binding IrodoriStyleCaption.Value, Mode=TwoWay}" />
+                    <StackPanel Spacing="4" IsVisible="{Binding CanDescribeVoice.Value}">
+                        <TextBlock Text="声の説明" />
+                        <TextBox x:Name="IrodoriVoiceCaptionInput" TextWrapping="Wrap" AutomationProperties.Name="声の説明"
+                                 PlaceholderText="例: 落ち着いた低めの女性の声"
+                                 ToolTip.Tip="性別・年齢・声の高さ・響きなどを、日本語か英語の文章で指定します。同じ説明でも、本文やシードによって声は変わります"
+                                 Text="{Binding IrodoriVoiceCaption.Value, Mode=TwoWay}" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="72,*,Auto">
+                        <TextBlock VerticalAlignment="Center" Text="シード" />
+                        <NumericUpDown x:Name="IrodoriSeedInput" Grid.Column="1" Minimum="0" Maximum="2147483647" Increment="1" FormatString="0"
+                                       AutomationProperties.Name="シード" ToolTip.Tip="同じシードなら、同じ本文と設定から同じ音声を生成します"
+                                       Value="{Binding IrodoriSeed.Value, Mode=TwoWay}" />
+                        <Button x:Name="ChangeIrodoriSeedButton" Grid.Column="2" Theme="{StaticResource ToolTabBarIconButtonTheme}"
+                                Command="{Binding ChangeIrodoriSeed}" ToolTip.Tip="シードを変えて、別の読み方にします"
+                                AutomationProperties.Name="シードを変える">
+                            <icons:FluentIcon Icon="ArrowShuffle" FontSize="16" />
+                        </Button>
+                    </Grid>
+                    <TextBlock Text="本文に [cheerful] や &lt;whisper&gt;…&lt;/whisper&gt; などのタグを書くと、話し方を部分的に変えられます。タグは読み上げず、字幕にも表示しません。"
+                               TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <Grid ColumnDefinitions="72,*,44">
                     <TextBlock VerticalAlignment="Center" Text="前無音" ToolTip.Tip="音声の前の無音（秒）" />
