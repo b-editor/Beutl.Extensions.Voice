@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Beutl.Controls.PropertyEditors;
 using Beutl.Extensibility;
@@ -25,7 +26,9 @@ public partial class TtsControllerView : UserControl
         // 中身はタブと同じ 8 px の余白を持つので、その分だけ広げて、周りのフィールドと両端をそろえる。
         Margin = new Thickness(-8, 0);
         Inner.Margin = new Thickness(8, 0);
-        if (Inner.Content is PropertyEditor text) text.EditorStyle = PropertyEditorStyle.Field;
+        // 本体は、リンクを表示するための行で本文のエディターを包んで渡す。
+        if ((Inner.Content as Control)?.GetSelfAndLogicalDescendants().OfType<PropertyEditor>().FirstOrDefault() is { } text)
+            text.EditorStyle = PropertyEditorStyle.Field;
     }
 
     private void RefreshChoices(object? sender, EventArgs e)
