@@ -61,9 +61,12 @@ public sealed class NumberField : NumberSliderEditor<double>
             Value = Number + 1;
             Value = Number;
         }
-        else if (change.Property == HeaderProperty && AutomationProperties.GetName(this) == null)
+        else if (change.Property == HeaderProperty)
         {
-            AutomationProperties.SetName(this, Header);
+            // A name of its own stays. One taken from the header changes with it, as for another engine.
+            string? name = AutomationProperties.GetName(this);
+            if (name == null || name == change.GetOldValue<string?>())
+                AutomationProperties.SetName(this, Header);
         }
     }
 

@@ -468,6 +468,13 @@ public class VoicePresetTests
             var unset = new NumberField { NumberFormat = "0.00" };
             Assert.That(unset.Text, Is.EqualTo("0.00"), "A number that is zero from the start has its format as well.");
 
+            var renamed = new NumberField { Header = "抑揚" };
+            renamed.Header = "感情";
+            Assert.That(AutomationProperties.GetName(renamed), Is.EqualTo("感情"), "Another engine has another name for it.");
+            AutomationProperties.SetName(renamed, "感情の強さ");
+            renamed.Header = "抑揚";
+            Assert.That(AutomationProperties.GetName(renamed), Is.EqualTo("感情の強さ"), "A name of its own stays.");
+
             // Expanding and scrolling the accent editor must not move the main actions.
             model.AudioQuery.Value = new AudioQueryModel();
             model.HasAudioQuery.Value = true;
