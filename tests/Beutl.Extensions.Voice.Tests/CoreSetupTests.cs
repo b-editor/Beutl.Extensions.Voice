@@ -1,3 +1,4 @@
+using Avalonia.Controls.Primitives;
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
@@ -147,7 +148,7 @@ public class CoreSetupTests
             speech.SelectedPage.Value = 3;
             window.UpdateLayout();
             var resampling = view.FindControl<AquesTalkResamplingView>("AquesTalkResampling")!;
-            var add = resampling.FindControl<CheckBox>("AddResamplingCheckBox")!;
+            var add = resampling.FindControl<ToggleButton>("AddResamplingSwitch")!;
             var method = resampling.FindControl<ComboBox>("ResamplingMethodSelector")!;
             Assert.That(add.IsChecked, Is.True);
             Assert.That((method.SelectedItem as ResamplingChoice)?.Method, Is.EqualTo(ResamplingMethod.CatmullRom));

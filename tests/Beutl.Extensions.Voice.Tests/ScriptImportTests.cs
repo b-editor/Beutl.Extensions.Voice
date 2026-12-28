@@ -430,7 +430,7 @@ public class ScriptImportTests
 
             speakerSection.IsExpanded = false;
             await Settle();
-            view.FindControl<NumericUpDown>("GapInput")!.Value = 0.3m;
+            view.FindControl<NumberField>("GapInput")!.Number = 0.3;
             Assert.That(model.GapSeconds.Value, Is.EqualTo(0.3));
             Capture("placement");
             var add = view.FindControl<Button>("GenerateScriptButton")!;
@@ -455,7 +455,7 @@ public class ScriptImportTests
             void Capture(string section)
             {
                 foreach (var control in view.GetVisualDescendants().OfType<Control>()
-                    .Where(x => x is TextBox or ComboBox or NumericUpDown && x.IsEffectivelyVisible))
+                    .Where(x => x is TextBox or ComboBox or NumberField && x.IsEffectivelyVisible))
                 {
                     var origin = control.TranslatePoint(default, view)!.Value;
                     Assert.That(origin.X, Is.GreaterThanOrEqualTo(0), control.ToString());

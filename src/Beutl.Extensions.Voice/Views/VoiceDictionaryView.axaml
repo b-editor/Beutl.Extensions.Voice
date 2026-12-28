@@ -4,82 +4,68 @@
              xmlns:models="using:Beutl.Extensions.Voice.Models"
              xmlns:vm="using:Beutl.Extensions.Voice.ViewModels"
              xmlns:views="using:Beutl.Extensions.Voice.Views"
+             xmlns:controls="using:Beutl.Controls"
              xmlns:icons="using:FluentIcons.Avalonia.Fluent"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
-             x:CompileBindings="True" x:DataType="vm:VoiceDictionaryViewModel"
-             Container.Name="dictionary" Container.Sizing="Width">
+             x:CompileBindings="True" x:DataType="vm:VoiceDictionaryViewModel">
     <UserControl.Resources>
         <Thickness x:Key="ToolTabBarPadding">8,2,4,2</Thickness>
     </UserControl.Resources>
     <UserControl.Styles>
+        <views:FieldStyles />
         <!-- 横スクロールバーがアクセントバーのラベルに重ならないよう、専用の行に置く -->
         <Style Selector="ScrollViewer.accentScroll /template/ ScrollContentPresenter#PART_ContentPresenter">
             <Setter Property="Grid.RowSpan" Value="1" />
             <Setter Property="Grid.ColumnSpan" Value="1" />
         </Style>
-        <Style Selector="Grid.dictionaryFields > StackPanel.surface">
-            <Setter Property="Margin" Value="0,0,4,0" />
-        </Style>
-        <Style Selector="Grid.dictionaryFields > StackPanel.reading">
-            <Setter Property="Grid.Column" Value="1" />
-            <Setter Property="Margin" Value="4,0,0,0" />
-        </Style>
-        <ContainerQuery Name="dictionary" Query="max-width:380">
-            <Style Selector="Grid.dictionaryFields > StackPanel.surface">
-                <Setter Property="Grid.ColumnSpan" Value="2" />
-                <Setter Property="Margin" Value="0" />
-            </Style>
-            <Style Selector="Grid.dictionaryFields > StackPanel.reading">
-                <Setter Property="Grid.Column" Value="0" />
-                <Setter Property="Grid.Row" Value="1" />
-                <Setter Property="Grid.ColumnSpan" Value="2" />
-                <Setter Property="Margin" Value="0,4,0,0" />
-            </Style>
-        </ContainerQuery>
     </UserControl.Styles>
     <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <Grid Margin="8" ColumnDefinitions="Auto,*,Auto" IsEnabled="{Binding !IsBusy.Value}">
-            <Button x:Name="BackToDictionaryButton" Margin="0,0,4,0" Width="32" Height="32"
+        <Grid Margin="8" ColumnDefinitions="Auto,*" IsEnabled="{Binding !IsBusy.Value}">
+            <Button x:Name="BackToDictionaryButton" Margin="0,0,4,0" VerticalAlignment="Center"
                     Theme="{StaticResource ToolTabBarIconButtonTheme}" Command="{Binding BackToList}"
                     IsVisible="{Binding IsEditing.Value}" ToolTip.Tip="一覧に戻る" AutomationProperties.Name="一覧に戻る">
                 <icons:FluentIcon Icon="ArrowLeft" FontSize="16" />
             </Button>
-            <ComboBox x:Name="DictionaryEngineSelector" Grid.Column="1" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="辞書のエンジン" ToolTip.Tip="{Binding SelectedEngine.Value.Url}"
-                      ItemsSource="{Binding Engines.Value}" SelectedItem="{Binding SelectedEngine.Value, Mode=OneWay}"
-                      SelectionChanged="EngineChanged">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="models:VoiceEngineConnection">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <Button x:Name="DictionaryMenuButton" Grid.Column="2" Margin="4,0,0,0" Width="32" Height="32"
-                    Theme="{StaticResource ToolTabBarIconButtonTheme}"
-                    ToolTip.Tip="辞書の操作" AutomationProperties.Name="辞書の操作">
-                <icons:FluentIcon Icon="MoreHorizontal" FontSize="16" />
-                <Button.Flyout>
-                    <ui:FAMenuFlyout>
-                        <ui:FAMenuFlyoutItem Text="再読み込み" Command="{Binding Refresh}" />
-                        <ui:FAMenuFlyoutSeparator />
-                        <ui:FAMenuFlyoutItem Text="インポート…" Click="OpenImport" IsEnabled="{Binding CanEdit.Value}" />
-                        <ui:FAMenuFlyoutItem Text="エクスポート…" Click="ExportFile" IsEnabled="{Binding HasDictionary.Value}" />
-                    </ui:FAMenuFlyout>
-                </Button.Flyout>
-            </Button>
+            <Border Grid.Column="1" Classes="field">
+                <Grid ColumnDefinitions="*,Auto">
+                    <ComboBox x:Name="DictionaryEngineSelector" Classes="field" Tag="エンジン"
+                              AutomationProperties.Name="辞書のエンジン" ToolTip.Tip="{Binding SelectedEngine.Value.Url}"
+                              ItemsSource="{Binding Engines.Value}" SelectedItem="{Binding SelectedEngine.Value, Mode=OneWay}"
+                              SelectionChanged="EngineChanged">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:VoiceEngineConnection">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button x:Name="DictionaryMenuButton" Grid.Column="1" Classes="fieldButton"
+                            ToolTip.Tip="辞書の操作" AutomationProperties.Name="辞書の操作">
+                        <icons:FluentIcon Icon="MoreHorizontal" FontSize="16" />
+                        <Button.Flyout>
+                            <ui:FAMenuFlyout>
+                                <ui:FAMenuFlyoutItem Text="再読み込み" Command="{Binding Refresh}" />
+                                <ui:FAMenuFlyoutSeparator />
+                                <ui:FAMenuFlyoutItem Text="インポート…" Click="OpenImport" IsEnabled="{Binding CanEdit.Value}" />
+                                <ui:FAMenuFlyoutItem Text="エクスポート…" Click="ExportFile" IsEnabled="{Binding HasDictionary.Value}" />
+                            </ui:FAMenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+            </Border>
         </Grid>
         <StackPanel Grid.Row="1" Margin="8,0" Spacing="4">
             <ProgressBar Height="2" IsIndeterminate="True" IsVisible="{Binding IsBusy.Value}" />
             <TextBlock x:Name="DictionaryStatus" Text="{Binding Message.Value}" TextWrapping="Wrap" FontSize="12"
                        IsVisible="{Binding Message.Value, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <Border x:Name="UnsavedDictionaryPrompt" IsVisible="{Binding ConfirmChange.Value}"
-                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" CornerRadius="4" Padding="8">
+                    Margin="0,0,0,8" Background="{DynamicResource ControlFillColorDefaultBrush}"
+                    CornerRadius="{DynamicResource ControlCornerRadius}" Padding="12,8">
                 <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy.Value}">
                     <TextBlock Text="変更を保存しますか？" />
-                    <WrapPanel>
-                        <Button Content="保存" Margin="0,0,4,4" Command="{Binding SaveAndContinue}" IsEnabled="{Binding CanSave.Value}" />
-                        <Button Content="破棄" Margin="0,0,4,4" Command="{Binding DiscardAndContinue}" />
-                        <Button Content="キャンセル" Margin="0,0,0,4" Command="{Binding CancelChange}" />
+                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                        <Button Content="保存" Command="{Binding SaveAndContinue}" IsEnabled="{Binding CanSave.Value}" />
+                        <Button Content="破棄" Command="{Binding DiscardAndContinue}" />
+                        <Button Content="キャンセル" Command="{Binding CancelChange}" />
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -87,10 +73,10 @@
         <Grid x:Name="DictionaryWordListPage" Grid.Row="2" Margin="8,0,8,8"
               RowDefinitions="Auto,*" IsVisible="{Binding IsListing.Value}">
             <Grid Margin="0,0,0,8" ColumnDefinitions="*,Auto" IsEnabled="{Binding !IsBusy.Value}">
-                <TextBox x:Name="DictionarySearch" PlaceholderText="検索" AutomationProperties.Name="辞書の検索"
+                <TextBox x:Name="DictionarySearch" Classes="inRow" PlaceholderText="検索" AutomationProperties.Name="辞書の検索"
                          Text="{Binding Search.Value, Mode=TwoWay}">
                     <TextBox.InnerLeftContent>
-                        <icons:FluentIcon Icon="Search" FontSize="14" Margin="8,0,0,0"
+                        <icons:FluentIcon Icon="Search" FontSize="16" Margin="10,0,0,0"
                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     </TextBox.InnerLeftContent>
                     <TextBox.InnerRightContent>
@@ -102,7 +88,7 @@
                         </Button>
                     </TextBox.InnerRightContent>
                 </TextBox>
-                <Button x:Name="NewDictionaryWordButton" Grid.Column="1" Margin="8,0,0,0" Classes="accent"
+                <Button x:Name="NewDictionaryWordButton" Grid.Column="1" Margin="8,0,0,0" Classes="accent inRow"
                         Command="{Binding NewWord}" IsEnabled="{Binding CanEdit.Value}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <icons:FluentIcon Icon="Add" FontSize="16" />
@@ -118,7 +104,7 @@
                     <Style Selector="ListBoxItem">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         <Setter Property="MinHeight" Value="52" />
-                        <Setter Property="Padding" Value="8,8,4,8" />
+                        <Setter Property="Padding" Value="11,8,3,8" />
                         <Setter Property="Margin" Value="0,1" />
                     </Style>
                 </ListBox.Styles>
@@ -126,8 +112,8 @@
                     <DataTemplate x:DataType="models:VoiceDictionaryWord">
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="{Binding Surface}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Pronunciation}" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="Normal"
+                                <TextBlock Text="{Binding Surface}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Pronunciation}" TextTrimming="CharacterEllipsis" FontSize="12"
                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                             <Button x:Name="DeleteDictionaryWordButton" Grid.Column="1" Margin="8,0,0,0" Width="32" Height="32"
@@ -140,10 +126,13 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock x:Name="DictionaryEmptyState" Grid.Row="1" Margin="12,48,12,0" HorizontalAlignment="Center"
-                       VerticalAlignment="Top" Text="{Binding EmptyListMessage.Value}" TextWrapping="Wrap"
-                       IsVisible="{Binding EmptyListMessage.Value, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                       IsHitTestVisible="False" FontWeight="Normal" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <controls:EmptyState x:Name="DictionaryEmptyState" Grid.Row="1" Title="{Binding EmptyListMessage.Value}"
+                                 IsVisible="{Binding EmptyListMessage.Value, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 IsHitTestVisible="False">
+                <controls:EmptyState.Icon>
+                    <icons:FluentIcon Icon="Book" />
+                </controls:EmptyState.Icon>
+            </controls:EmptyState>
         </Grid>
         <Grid x:Name="DictionaryEditorPage" Grid.Row="2" IsVisible="{Binding IsEditing.Value}">
             <ScrollViewer x:Name="DictionaryScroll" HorizontalScrollBarVisibility="Disabled">
@@ -154,31 +143,23 @@
                                 <Border Padding="0,0,0,8" BorderThickness="0,0,0,1"
                                         BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
                                     <StackPanel Margin="8,8,8,0" Spacing="8">
-                                        <Grid Classes="dictionaryFields" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
-                                            <StackPanel Classes="surface" Spacing="4">
-                                                <TextBlock Text="表記" />
-                                                <TextBox x:Name="DictionarySurface" Text="{Binding Surface.Value, Mode=TwoWay}"
-                                                         FontWeight="Normal" AutomationProperties.Name="単語の表記" />
-                                            </StackPanel>
-                                            <StackPanel Classes="reading" Spacing="4">
-                                                <TextBlock Text="読み" />
-                                                <TextBox x:Name="DictionaryReading" PlaceholderText="カタカナ"
-                                                         Text="{Binding Pronunciation.Value, Mode=TwoWay}"
-                                                         FontWeight="Normal" AutomationProperties.Name="単語の読み" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <Grid ColumnDefinitions="*,104,Auto">
-                                            <TextBlock Text="アクセント" VerticalAlignment="Center" ToolTip.Tip="0：平板" />
-                                            <NumericUpDown Grid.Column="1" Minimum="0" Maximum="{Binding MoraCount.Value}"
-                                                           Increment="1" FormatString="0" Value="{Binding Accent.Value, Mode=TwoWay}"
-                                                           AutomationProperties.Name="アクセント位置" ToolTip.Tip="0：平板" />
-                                            <Button Grid.Column="2" Margin="4,0,0,0" Width="28" Height="32"
-                                                    Theme="{StaticResource ToolTabBarIconButtonTheme}" Click="RemovePhrase"
-                                                    ToolTip.Tip="句を削除" AutomationProperties.Name="句を削除"
-                                                    IsVisible="{Binding $parent[UserControl].((vm:VoiceDictionaryViewModel)DataContext).CanRemovePhrase.Value}">
-                                                <icons:FluentIcon Icon="Dismiss" FontSize="14" />
-                                            </Button>
-                                        </Grid>
+                                        <views:FieldsPanel MinTwoColumnsWidth="364">
+                                            <TextBox x:Name="DictionarySurface" Classes="field" Tag="表記" AutomationProperties.Name="単語の表記"
+                                                     Text="{Binding Surface.Value, Mode=TwoWay}" />
+                                            <TextBox x:Name="DictionaryReading" Classes="field" Tag="読み" AutomationProperties.Name="単語の読み"
+                                                     PlaceholderText="カタカナ" Text="{Binding Pronunciation.Value, Mode=TwoWay}" />
+                                            <views:NumberField views:FieldsPanel.FillsRow="True" Header="アクセント" AutomationProperties.Name="アクセント位置"
+                                                               ToolTip.Tip="0：平板" Minimum="0" Maximum="{Binding MoraCount.Value}" Step="1" NumberFormat="0"
+                                                               Number="{Binding Accent.Value, Mode=TwoWay}">
+                                                <views:NumberField.MenuContent>
+                                                    <Button Classes="fieldButton" Click="RemovePhrase"
+                                                            ToolTip.Tip="句を削除" AutomationProperties.Name="句を削除"
+                                                            IsVisible="{Binding $parent[UserControl].((vm:VoiceDictionaryViewModel)DataContext).CanRemovePhrase.Value}">
+                                                        <icons:FluentIcon Icon="Dismiss" FontSize="16" />
+                                                    </Button>
+                                                </views:NumberField.MenuContent>
+                                            </views:NumberField>
+                                        </views:FieldsPanel>
                                         <ScrollViewer Classes="accentScroll"
                                                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                                                       IsVisible="{Binding Pronunciation.Value, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -194,38 +175,39 @@
                     <Button Theme="{StaticResource ToolTabBarIconButtonTheme}" Padding="6,4" Margin="8"
                             Command="{Binding AddPhrase}" IsVisible="{Binding CanUseCompound.Value}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <icons:FluentIcon Icon="Add" FontSize="14" />
-                            <TextBlock Text="句を追加" FontWeight="Normal" />
+                            <icons:FluentIcon Icon="Add" FontSize="16" />
+                            <TextBlock Text="句を追加" />
                         </StackPanel>
                     </Button>
                     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}"
                             IsVisible="{Binding CanUseCompound.Value}" />
                     <Expander x:Name="DictionaryDetails" Header="詳細" Theme="{StaticResource ToolTabExpanderTheme}"
                               HorizontalAlignment="Stretch" IsExpanded="False">
-                        <Grid Margin="8,4,8,0" ColumnDefinitions="*,8,104" RowDefinitions="Auto,4,Auto" IsEnabled="{Binding CanEdit.Value}">
-                            <TextBlock Text="品詞" />
-                            <TextBlock Grid.Column="2" Text="優先度" ToolTip.Tip="0〜10" />
-                            <ComboBox x:Name="DictionaryWordTypeSelector" Grid.Row="2" HorizontalAlignment="Stretch"
-                                      AutomationProperties.Name="品詞" ItemsSource="{Binding WordTypes.Value}"
-                                      SelectedItem="{Binding SelectedWordType.Value, Mode=TwoWay}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:DictionaryWordType"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <NumericUpDown Grid.Row="2" Grid.Column="2" Minimum="0" Maximum="10" Increment="1" FormatString="0"
-                                           AutomationProperties.Name="単語の優先度" Value="{Binding Priority.Value, Mode=TwoWay}" />
-                        </Grid>
+                        <views:FieldsPanel Margin="8,8,8,0" MinTwoColumnsWidth="364" IsEnabled="{Binding CanEdit.Value}">
+                            <Border Classes="field">
+                                <ComboBox x:Name="DictionaryWordTypeSelector" Classes="field" Tag="品詞" AutomationProperties.Name="品詞"
+                                          ItemsSource="{Binding WordTypes.Value}" SelectedItem="{Binding SelectedWordType.Value, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:DictionaryWordType"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Border>
+                            <views:NumberField Header="優先度" AutomationProperties.Name="単語の優先度" ToolTip.Tip="0〜10"
+                                               Minimum="0" Maximum="10" Step="1" NumberFormat="0"
+                                               Number="{Binding Priority.Value, Mode=TwoWay}" />
+                        </views:FieldsPanel>
                     </Expander>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
         <ScrollViewer x:Name="DictionaryImportScroll" Grid.Row="2" Margin="8,0,8,8"
                       HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasImport.Value}">
-            <Border x:Name="DictionaryImportReview" IsVisible="{Binding HasImport.Value}" Padding="8" CornerRadius="4"
-                    BorderThickness="1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <Border x:Name="DictionaryImportReview" IsVisible="{Binding HasImport.Value}">
                 <StackPanel Spacing="8" IsEnabled="{Binding CanEdit.Value}">
-                    <TextBlock Text="インポート" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding ImportSummary.Value}" TextWrapping="Wrap" FontSize="12" />
+                    <StackPanel>
+                        <TextBlock Classes="sectionTitle" Text="インポート" />
+                        <TextBlock Text="{Binding ImportSummary.Value}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{Binding ImportItems.Value}">
                             <ItemsControl.ItemTemplate>
@@ -233,7 +215,7 @@
                                     <CheckBox IsChecked="{Binding Selected.Value, Mode=TwoWay}" IsEnabled="{Binding IsCompatible}">
                                         <StackPanel>
                                             <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="11"
+                                            <TextBlock Classes="secondary" Text="{Binding Status}"
                                                        IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                         </StackPanel>
                                     </CheckBox>
@@ -241,10 +223,10 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                    <CheckBox IsChecked="{Binding OverwriteImport.Value, Mode=TwoWay}">
-                        <TextBlock Text="登録済みの単語を上書き" TextWrapping="Wrap" />
-                    </CheckBox>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Border Classes="field">
+                        <ToggleButton Classes="field" Content="登録済みの単語を上書き" IsChecked="{Binding OverwriteImport.Value, Mode=TwoWay}" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="インポート" Classes="accent" Command="{Binding Import}" />
                         <Button Content="キャンセル" Command="{Binding ClearImport}" />
                     </StackPanel>
@@ -272,9 +254,9 @@
                           ToolTip.Tip="試聴する声" AutomationProperties.Name="試聴する声">
                     <Expander.Header>
                         <Grid ColumnDefinitions="Auto,*" Margin="0,0,8,0">
-                            <icons:FluentIcon Icon="Speaker2" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <icons:FluentIcon Icon="Speaker2" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <TextBlock x:Name="DictionaryPreviewVoice" Grid.Column="1" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" FontWeight="Normal" FontSize="12">
+                                       TextTrimming="CharacterEllipsis">
                                 <TextBlock.Text>
                                     <MultiBinding StringFormat="{}{0} · {1}">
                                         <Binding Path="SelectedVoice.Value.Name" />
@@ -284,22 +266,24 @@
                             </TextBlock>
                         </Grid>
                     </Expander.Header>
-                    <Grid Margin="8,4,8,0" ColumnDefinitions="*,8,*" RowDefinitions="Auto,4,Auto" IsEnabled="{Binding !IsBusy.Value}">
-                        <TextBlock Text="話者" />
-                        <TextBlock Grid.Column="2" Text="スタイル" />
-                        <ComboBox x:Name="DictionaryVoiceSelector" Grid.Row="2" HorizontalAlignment="Stretch"
-                                  ItemsSource="{Binding Voices.Value}" SelectedItem="{Binding SelectedVoice.Value, Mode=TwoWay}" AutomationProperties.Name="試聴する話者">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="models:VoiceMetadata"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" /></DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <ComboBox x:Name="DictionaryStyleSelector" Grid.Row="2" Grid.Column="2" HorizontalAlignment="Stretch" ItemsSource="{Binding Styles.Value}"
-                                  SelectedItem="{Binding SelectedStyle.Value, Mode=TwoWay}" AutomationProperties.Name="試聴するスタイル">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="models:VoiceStyle"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" /></DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </Grid>
+                    <views:FieldsPanel Margin="8,8,8,0" MinTwoColumnsWidth="420" IsEnabled="{Binding !IsBusy.Value}">
+                        <Border Classes="field">
+                            <ComboBox x:Name="DictionaryVoiceSelector" Classes="field" Tag="話者" AutomationProperties.Name="試聴する話者"
+                                      ItemsSource="{Binding Voices.Value}" SelectedItem="{Binding SelectedVoice.Value, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="models:VoiceMetadata"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Border>
+                        <Border Classes="field">
+                            <ComboBox x:Name="DictionaryStyleSelector" Classes="field" Tag="スタイル" AutomationProperties.Name="試聴するスタイル"
+                                      ItemsSource="{Binding Styles.Value}" SelectedItem="{Binding SelectedStyle.Value, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="models:VoiceStyle"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Border>
+                    </views:FieldsPanel>
                 </Expander>
                 <Grid Margin="8,0" ColumnDefinitions="*,8,*">
                     <Button x:Name="PreviewDictionaryWordButton" Content="試聴" Command="{Binding Preview}" IsEnabled="{Binding !IsBusy.Value}"

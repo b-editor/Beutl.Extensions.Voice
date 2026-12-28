@@ -1,8 +1,11 @@
 using System.Text.Json.Nodes;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Styling;
 using Beutl.Collections;
+using Beutl.Controls.Styling.Themes;
 using Beutl.Editor;
 using Beutl.Editor.Services;
 using Beutl.Extensibility;
@@ -49,7 +52,12 @@ public class TestApp : Application
         typeof(Beutl.Media.FontManager).GetMethod("SetFallbackFonts",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .Invoke(EngineFonts, [new[] { new Beutl.Media.FontFamily("Noto Sans JP") }, null]);
-        Styles.Add(new FluentAvaloniaTheme());
+        // Beutl's default theme, in place of FluentAvalonia's dark colors.
+        Resources.ThemeDictionaries[ThemeVariant.Dark] = new ResourceDictionary
+        {
+            MergedDictionaries = { new ResourceInclude(new Uri("avares://Beutl.Controls/")) { Source = BeutlDarkBorderTheme.ResourceUri } }
+        };
+        Styles.Add(new FluentAvaloniaTheme { CustomAccentColor = BeutlDarkBorderTheme.AccentColor });
         Styles.Add(new StyleInclude(new Uri("avares://Beutl.Controls/"))
         {
             Source = new Uri("avares://Beutl.Controls/Styles.axaml")

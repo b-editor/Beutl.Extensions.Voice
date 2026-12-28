@@ -472,8 +472,8 @@ public class ChibiTtsTests
             voice.FindControl<Expander>("TuningExpander")!.IsExpanded = true;
             voice.FindControl<Expander>("AccentExpander")!.IsExpanded = true;
             await Settle();
-            Assert.That(voice.GetVisualDescendants().OfType<Slider>().Where(slider => slider.IsEffectivelyVisible)
-                    .Select(slider => Avalonia.Automation.AutomationProperties.GetName(slider)),
+            Assert.That(voice.GetVisualDescendants().OfType<NumberField>().Where(number => number.IsEffectivelyVisible)
+                    .Select(number => Avalonia.Automation.AutomationProperties.GetName(number)),
                 Is.EqualTo(new[] { "話速", "音高", "抑揚", "音量", "前無音（秒）", "後無音（秒）" }));
             Assert.That(voice.FindControl<AccentPhrasePanel>("AccentPanel")!.IsEffectivelyVisible, Is.True);
             Assert.That(voice.FindControl<AccentPhrasePanel>("AccentPanel")!.ShowPitch, Is.False);

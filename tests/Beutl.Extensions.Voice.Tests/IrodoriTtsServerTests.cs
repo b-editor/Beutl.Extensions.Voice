@@ -334,12 +334,12 @@ public class IrodoriTtsServerTests
             voice.FindControl<Expander>("TuningExpander")!.IsExpanded = true;
             await Settle();
             await Settle();
-            Assert.That(voice.GetVisualDescendants().OfType<Slider>().Where(slider => slider.IsEffectivelyVisible)
-                .Select(slider => Avalonia.Automation.AutomationProperties.GetName(slider)), Is.EqualTo(new[] { "話速", "前無音（秒）", "後無音（秒）" }));
+            Assert.That(voice.GetVisualDescendants().OfType<NumberField>().Where(number => number.IsEffectivelyVisible)
+                .Select(number => Avalonia.Automation.AutomationProperties.GetName(number)), Is.EqualTo(new[] { "話速", "シード", "前無音（秒）", "後無音（秒）" }));
             Assert.That(voice.FindControl<Expander>("AccentExpander")!.IsVisible, Is.False);
             var description = voice.FindControl<TextBox>("IrodoriVoiceCaptionInput")!;
             Assert.That(description.IsEffectivelyVisible, Is.True);
-            foreach (var input in new Control[] { description, voice.FindControl<TextBox>("IrodoriStyleCaptionInput")!, voice.FindControl<NumericUpDown>("IrodoriSeedInput")! })
+            foreach (var input in new Control[] { description, voice.FindControl<TextBox>("IrodoriStyleCaptionInput")!, voice.FindControl<NumberField>("IrodoriSeedInput")! })
                 Assert.That(input.Bounds.Width, Is.InRange(120, width));
             model.SelectedVoice.Value = model.Voice.Value[1];
             await Settle();

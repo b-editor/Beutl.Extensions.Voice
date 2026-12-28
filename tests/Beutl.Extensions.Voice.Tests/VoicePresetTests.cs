@@ -436,6 +436,8 @@ public class VoicePresetTests
             var preset = view.FindControl<ComboBox>("PresetSelector")!;
             Assert.That(text.TranslatePoint(default, view)!.Value.Y, Is.LessThan(preset.TranslatePoint(default, view)!.Value.Y));
             var apply = view.FindControl<Button>("ApplyPresetButton")!;
+            Assert.That(apply.Bounds.Height, Is.EqualTo(32), "The button is as high as the box beside it and the fields.");
+            Assert.That(preset.Bounds.Height, Is.EqualTo(apply.Bounds.Height));
             apply.Command!.Execute(null);
             await Settle();
             Assert.That(model.SpeedScale.Value, Is.EqualTo(1.3));
@@ -453,19 +455,25 @@ public class VoicePresetTests
             tuning.BringIntoView();
             await Settle();
             Capture("tuning");
-            var sliders = tuning.GetVisualDescendants().OfType<Slider>().Where(x => x.IsEffectivelyVisible).ToArray();
-            Assert.That(sliders.Select(AutomationProperties.GetName),
+            var numbers = tuning.GetVisualDescendants().OfType<NumberField>().Where(x => x.IsEffectivelyVisible).ToArray();
+            Assert.That(numbers.Select(AutomationProperties.GetName),
                 Is.EqualTo(new[] { "話速", "音高", "抑揚", "音量", "前無音（秒）", "後無音（秒）" }));
-            foreach (var slider in sliders)
+            foreach (var number in numbers)
             {
-                var row = (Grid)slider.Parent!;
-                var thumb = slider.GetVisualDescendants().OfType<Thumb>().Single();
-                var border = thumb.GetVisualDescendants().OfType<Border>().First();
-                var origin = border.TranslatePoint(default, row)!.Value;
-                Assert.That(origin.Y, Is.GreaterThanOrEqualTo(0));
-                Assert.That(origin.Y + border.Bounds.Height, Is.LessThanOrEqualTo(row.Bounds.Height),
-                    "The slider thumb must fit inside its row, including its outer border.");
+                double left = number.TranslatePoint(default, view)!.Value.X;
+                Assert.That(left, Is.GreaterThanOrEqualTo(8));
+                Assert.That(left + number.Bounds.Width, Is.LessThanOrEqualTo(view.Bounds.Width - 8).Within(0.5));
             }
+
+            var unset = new NumberField { NumberFormat = "0.00" };
+            Assert.That(unset.Text, Is.EqualTo("0.00"), "A number that is zero from the start has its format as well.");
+
+            var renamed = new NumberField { Header = "抑揚" };
+            renamed.Header = "感情";
+            Assert.That(AutomationProperties.GetName(renamed), Is.EqualTo("感情"), "Another engine has another name for it.");
+            AutomationProperties.SetName(renamed, "感情の強さ");
+            renamed.Header = "抑揚";
+            Assert.That(AutomationProperties.GetName(renamed), Is.EqualTo("感情の強さ"), "A name of its own stays.");
 
             // Expanding and scrolling the accent editor must not move the main actions.
             model.AudioQuery.Value = new AudioQueryModel();

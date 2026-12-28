@@ -1,6 +1,7 @@
 <UserControl x:Class="Beutl.Extensions.Voice.Views.VoiceEditorView"
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Beutl.Controls"
              xmlns:models="using:Beutl.Extensions.Voice.Models"
              xmlns:views="using:Beutl.Extensions.Voice.Views"
              xmlns:icons="using:FluentIcons.Avalonia.Fluent"
@@ -11,6 +12,7 @@
         <Thickness x:Key="ToolTabBarPadding">8,2,4,2</Thickness>
     </UserControl.Resources>
     <UserControl.Styles>
+        <views:FieldStyles />
         <!-- 横スクロールバーがアクセントバーのラベルに重ならないよう、専用の行に置く -->
         <Style Selector="ScrollViewer.accentScroll /template/ ScrollContentPresenter#PART_ContentPresenter">
             <Setter Property="Grid.RowSpan" Value="1" />
@@ -19,66 +21,67 @@
     </UserControl.Styles>
     <StackPanel>
         <ContentControl x:Name="LocalEngineSetupHost" IsVisible="False" Margin="8" />
-        <StackPanel Margin="8,4,8,0" Spacing="4">
-            <TextBlock Text="エンジン" />
-            <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding !IsConnecting.Value}">
-                <ComboBox x:Name="EngineSelector" HorizontalAlignment="Stretch" AutomationProperties.Name="エンジン"
-                          ItemsSource="{Binding Engines.Value}" SelectedItem="{Binding SelectedEngine.Value, Mode=TwoWay}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="models:VoiceEngineConnection">
-                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <Button x:Name="EngineMenuButton" Grid.Column="1" Theme="{StaticResource ToolTabBarIconButtonTheme}"
-                        ToolTip.Tip="エンジンの接続先" AutomationProperties.Name="エンジンの接続先">
-                    <icons:FluentIcon Icon="MoreHorizontal" FontSize="16" />
-                    <Button.Flyout>
-                        <ui:FAMenuFlyout>
-                            <ui:FAMenuFlyoutItem Text="インストール済みのエンジンを探す…" Click="FindLocalEnginesClick" />
-                            <ui:FAMenuFlyoutItem Text="接続先を追加…" Click="AddConnectionClick" />
-                            <ui:FAMenuFlyoutItem Text="接続先を編集…" Click="EditConnectionClick" IsEnabled="{Binding CanEditConnection.Value}" />
-                            <ui:FAMenuFlyoutItem Text="接続確認・再読み込み" Command="{Binding ReloadEngine}" />
-                            <ui:FAMenuFlyoutSeparator />
-                            <ui:FAMenuFlyoutItem Text="接続先を削除" Command="{Binding DeleteConnection}" IsEnabled="{Binding IsExternalEngine.Value}" />
-                            <ui:FAMenuFlyoutSeparator />
-                            <ui:FAMenuFlyoutItem Text="VOICEVOX Coreをインストール…" Click="InstallCoreClick" />
-                        </ui:FAMenuFlyout>
-                    </Button.Flyout>
-                </Button>
-            </Grid>
-            <TextBlock Text="{Binding SelectedEngine.Value.Location}" IsVisible="{Binding IsExternalEngine.Value}"
-                       TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        <StackPanel Margin="8" Spacing="8">
+            <Border Classes="field" IsEnabled="{Binding !IsConnecting.Value}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <ComboBox x:Name="EngineSelector" Classes="field" Tag="エンジン" AutomationProperties.Name="エンジン"
+                              ItemsSource="{Binding Engines.Value}" SelectedItem="{Binding SelectedEngine.Value, Mode=TwoWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:VoiceEngineConnection">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button x:Name="EngineMenuButton" Grid.Column="1" Classes="fieldButton"
+                            ToolTip.Tip="エンジンの接続先" AutomationProperties.Name="エンジンの接続先">
+                        <icons:FluentIcon Icon="MoreHorizontal" FontSize="16" />
+                        <Button.Flyout>
+                            <ui:FAMenuFlyout>
+                                <ui:FAMenuFlyoutItem Text="インストール済みのエンジンを探す…" Click="FindLocalEnginesClick" />
+                                <ui:FAMenuFlyoutItem Text="接続先を追加…" Click="AddConnectionClick" />
+                                <ui:FAMenuFlyoutItem Text="接続先を編集…" Click="EditConnectionClick" IsEnabled="{Binding CanEditConnection.Value}" />
+                                <ui:FAMenuFlyoutItem Text="接続確認・再読み込み" Command="{Binding ReloadEngine}" />
+                                <ui:FAMenuFlyoutSeparator />
+                                <ui:FAMenuFlyoutItem Text="接続先を削除" Command="{Binding DeleteConnection}" IsEnabled="{Binding IsExternalEngine.Value}" />
+                                <ui:FAMenuFlyoutSeparator />
+                                <ui:FAMenuFlyoutItem Text="VOICEVOX Coreをインストール…" Click="InstallCoreClick" />
+                            </ui:FAMenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+            </Border>
+            <controls:TrimmedTextBlock Classes="secondary underField" TextWrapping="NoWrap"
+                                       Text="{Binding SelectedEngine.Value.Location}" IsVisible="{Binding IsExternalEngine.Value}" />
+            <views:FieldsPanel MinTwoColumnsWidth="420" IsEnabled="{Binding IsEnabled.Value}">
+                <Border Classes="field">
+                    <ComboBox x:Name="VoiceSelector" Classes="field" Tag="話者" AutomationProperties.Name="話者"
+                              ItemsSource="{Binding Voice.Value}" SelectedItem="{Binding SelectedVoice.Value, Mode=TwoWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:VoiceMetadata">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Border>
+                <Border Classes="field">
+                    <ComboBox x:Name="StyleSelector" Classes="field" Tag="スタイル" AutomationProperties.Name="スタイル"
+                              ItemsSource="{Binding Styles.Value}" SelectedItem="{Binding SelectedStyle.Value, Mode=TwoWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:VoiceStyle">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Border>
+            </views:FieldsPanel>
         </StackPanel>
-        <Grid Margin="8,4,8,8" ColumnDefinitions="*,8,*" RowDefinitions="Auto,Auto" IsEnabled="{Binding IsEnabled.Value}">
-            <TextBlock Text="話者" Margin="0,0,0,4" />
-            <TextBlock Grid.Column="2" Text="スタイル" Margin="0,0,0,4" />
-            <ComboBox x:Name="VoiceSelector" Grid.Row="1" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="話者"
-                      ItemsSource="{Binding Voice.Value}" SelectedItem="{Binding SelectedVoice.Value, Mode=TwoWay}">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="models:VoiceMetadata">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <ComboBox x:Name="StyleSelector" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="スタイル"
-                      ItemsSource="{Binding Styles.Value}" SelectedItem="{Binding SelectedStyle.Value, Mode=TwoWay}">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="models:VoiceStyle">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-        </Grid>
 
-        <StackPanel x:Name="ReferencePanel" Margin="8,0,8,8" Spacing="4" IsVisible="{Binding CanAddReference.Value}"
+        <StackPanel x:Name="ReferencePanel" Margin="8,0,8,8" Spacing="8" IsVisible="{Binding CanAddReference.Value}"
                     IsEnabled="{Binding !IsConnecting.Value}">
-            <WrapPanel>
-                <Button x:Name="AddReferenceButton" Content="参照音声を追加…" Click="AddReferenceClick" Margin="0,0,8,4"
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <Button x:Name="AddReferenceButton" Content="参照音声を追加…" Click="AddReferenceClick"
                         ToolTip.Tip="録音した音声の声で読み上げます。30秒以上の、雑音の少ない録音が適しています（120秒まで使います）" />
-                <Button x:Name="DeleteReferenceButton" Content="この参照音声を削除" IsVisible="{Binding CanDeleteReference.Value}" Margin="0,0,0,4">
+                <Button x:Name="DeleteReferenceButton" Content="この参照音声を削除" IsVisible="{Binding CanDeleteReference.Value}">
                     <Button.Flyout>
                         <Flyout>
                             <StackPanel Spacing="8" MaxWidth="240">
@@ -89,10 +92,9 @@
                     </Button.Flyout>
                 </Button>
             </WrapPanel>
-            <TextBlock Text="他人の声は、本人の許可を得た録音だけを使ってください。" TextWrapping="Wrap" FontSize="12"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <TextBlock Classes="secondary" Text="他人の声は、本人の許可を得た録音だけを使ってください。" />
         </StackPanel>
-        <StackPanel Margin="8,0,8,8" Spacing="4"
+        <StackPanel Margin="8,0,8,8" Spacing="8"
                     IsVisible="{Binding DictionaryNotice.Value, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
             <TextBlock Text="{Binding DictionaryNotice.Value}" TextWrapping="Wrap" FontSize="12" />
             <Button Content="テキストを解析" Command="{Binding CreateQuery}" IsEnabled="{Binding !IsGenerating.Value}" />
@@ -100,121 +102,86 @@
         <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
         <Expander x:Name="TuningExpander" Theme="{StaticResource ToolTabExpanderTheme}"
                   HorizontalAlignment="Stretch" Header="調声" IsEnabled="{Binding IsEnabled.Value}">
-            <StackPanel Margin="8,4" Spacing="0">
-                <Grid ColumnDefinitions="72,*,44" IsVisible="{Binding EngineCapabilities.Value.AdjustSpeed}">
-                    <TextBlock VerticalAlignment="Center" Text="話速" />
-                    <Slider Grid.Column="1" Minimum="0.5" Maximum="2.0" TickFrequency="0.01" IsSnapToTickEnabled="True"
-                            AutomationProperties.Name="話速" Value="{Binding SpeedScale.Value, Mode=TwoWay}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding SpeedScale.Value, StringFormat={}{0:F2}}" />
-                </Grid>
-                <Grid ColumnDefinitions="72,*,44" IsVisible="{Binding EngineCapabilities.Value.AdjustPitch}">
-                    <TextBlock VerticalAlignment="Center" Text="音高" />
-                    <Slider Grid.Column="1" Minimum="-0.15" Maximum="0.15" TickFrequency="0.01" IsSnapToTickEnabled="True"
-                            AutomationProperties.Name="音高" Value="{Binding PitchScale.Value, Mode=TwoWay}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding PitchScale.Value, StringFormat={}{0:F2}}" />
-                </Grid>
-                <Grid ColumnDefinitions="72,*,44" IsVisible="{Binding EngineCapabilities.Value.AdjustIntonation}">
-                    <TextBlock VerticalAlignment="Center" Text="{Binding EngineCapabilities.Value.IntonationLabel}" />
-                    <Slider Grid.Column="1" Minimum="0.0" Maximum="2.0" TickFrequency="0.01" IsSnapToTickEnabled="True"
-                            AutomationProperties.Name="{Binding EngineCapabilities.Value.IntonationLabel}" Value="{Binding IntonationScale.Value, Mode=TwoWay}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding IntonationScale.Value, StringFormat={}{0:F2}}" />
-                </Grid>
-                <Grid ColumnDefinitions="72,*,44" IsVisible="{Binding EngineCapabilities.Value.TempoDynamics}">
-                    <TextBlock VerticalAlignment="Center" Text="緩急" ToolTip.Tip="話す速さの緩急の強さ" />
-                    <Slider Grid.Column="1" Minimum="0.0" Maximum="2.0" TickFrequency="0.01" IsSnapToTickEnabled="True"
-                            AutomationProperties.Name="緩急" Value="{Binding TempoDynamicsScale.Value, Mode=TwoWay}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding TempoDynamicsScale.Value, StringFormat={}{0:F2}}" />
-                </Grid>
-                <Grid ColumnDefinitions="72,*,44" IsVisible="{Binding EngineCapabilities.Value.AdjustVolume}">
-                    <TextBlock VerticalAlignment="Center" Text="音量" />
-                    <Slider Grid.Column="1" Minimum="0.0" Maximum="2.0" TickFrequency="0.01" IsSnapToTickEnabled="True"
-                            AutomationProperties.Name="音量" Value="{Binding VolumeScale.Value, Mode=TwoWay}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding VolumeScale.Value, StringFormat={}{0:F2}}" />
-                </Grid>
-                <StackPanel x:Name="AquesTalkPlayerTuning" IsVisible="{Binding IsAquesTalkPlayer.Value}">
-                    <WrapPanel>
-                        <CheckBox Content="棒読み" IsChecked="{Binding AquesTalkFlatReading.Value, Mode=TwoWay}" Margin="0,0,16,0"
-                                  AutomationProperties.Name="棒読み" ToolTip.Tip="アクセントを付けずに平板に読みます" />
-                        <CheckBox Content="VOICEVOXで解析" IsChecked="{Binding AquesTalkAnalyzeWithVoiceVox.Value, Mode=TwoWay}"
-                                  AutomationProperties.Name="VOICEVOXで解析"
-                                  ToolTip.Tip="読みとアクセントをVOICEVOXで解析します。アクセントを編集できます" />
-                    </WrapPanel>
-                    <Grid ColumnDefinitions="72,*,44">
-                        <TextBlock VerticalAlignment="Center" Text="話速" />
-                        <Slider Grid.Column="1" Minimum="50" Maximum="300" TickFrequency="1" IsSnapToTickEnabled="True"
-                                AutomationProperties.Name="話速" Value="{Binding AquesTalkSpeed.Value, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding AquesTalkSpeed.Value, StringFormat={}{0:F0}}" />
-                    </Grid>
-                    <Grid ColumnDefinitions="72,*,44">
-                        <TextBlock VerticalAlignment="Center" Text="音量" />
-                        <Slider Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="1" IsSnapToTickEnabled="True"
-                                AutomationProperties.Name="音量" Value="{Binding AquesTalkVolume.Value, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding AquesTalkVolume.Value, StringFormat={}{0:F0}}" />
-                    </Grid>
-                    <Grid ColumnDefinitions="72,*,44" IsVisible="{Binding IsAquesTalk10.Value}">
-                        <TextBlock VerticalAlignment="Center" Text="高さ" />
-                        <Slider Grid.Column="1" Minimum="20" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True"
-                                AutomationProperties.Name="高さ" Value="{Binding AquesTalkHeight.Value, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding AquesTalkHeight.Value, StringFormat={}{0:F0}}" />
-                    </Grid>
-                    <Grid ColumnDefinitions="72,*,44" IsVisible="{Binding IsAquesTalk10.Value}">
-                        <TextBlock VerticalAlignment="Center" Text="アクセント" />
-                        <Slider Grid.Column="1" Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True"
-                                AutomationProperties.Name="アクセント" Value="{Binding AquesTalkAccent.Value, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding AquesTalkAccent.Value, StringFormat={}{0:F0}}" />
-                    </Grid>
-                    <Grid ColumnDefinitions="72,*,44" IsVisible="{Binding IsAquesTalk10.Value}">
-                        <TextBlock VerticalAlignment="Center" Text="声質" />
-                        <Slider Grid.Column="1" Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True"
-                                AutomationProperties.Name="声質" Value="{Binding AquesTalkQuality.Value, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding AquesTalkQuality.Value, StringFormat={}{0:F0}}" />
-                    </Grid>
-                    <Grid ColumnDefinitions="72,*,44">
-                        <TextBlock VerticalAlignment="Center" Text="音程" />
-                        <Slider Grid.Column="1" Minimum="50" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True"
-                                AutomationProperties.Name="音程" Value="{Binding AquesTalkFrequencyScale.Value, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding AquesTalkFrequencyScale.Value, StringFormat={}{0:F0}}" />
-                    </Grid>
+            <StackPanel Margin="8" Spacing="8">
+                <views:FieldsPanel>
+                    <views:NumberField Header="話速" Minimum="0.5" Maximum="2" Step="0.01" NumberFormat="0.00"
+                                       Number="{Binding SpeedScale.Value, Mode=TwoWay}"
+                                       IsVisible="{Binding EngineCapabilities.Value.AdjustSpeed}" />
+                    <views:NumberField Header="音高" Minimum="-0.15" Maximum="0.15" Step="0.01" NumberFormat="0.00"
+                                       Number="{Binding PitchScale.Value, Mode=TwoWay}"
+                                       IsVisible="{Binding EngineCapabilities.Value.AdjustPitch}" />
+                    <views:NumberField Header="{Binding EngineCapabilities.Value.IntonationLabel}" Minimum="0" Maximum="2" Step="0.01" NumberFormat="0.00"
+                                       Number="{Binding IntonationScale.Value, Mode=TwoWay}"
+                                       IsVisible="{Binding EngineCapabilities.Value.AdjustIntonation}" />
+                    <views:NumberField Header="緩急" Minimum="0" Maximum="2" Step="0.01" NumberFormat="0.00"
+                                       Number="{Binding TempoDynamicsScale.Value, Mode=TwoWay}" ToolTip.Tip="話す速さの緩急の強さ"
+                                       IsVisible="{Binding EngineCapabilities.Value.TempoDynamics}" />
+                    <views:NumberField Header="音量" Minimum="0" Maximum="2" Step="0.01" NumberFormat="0.00"
+                                       Number="{Binding VolumeScale.Value, Mode=TwoWay}"
+                                       IsVisible="{Binding EngineCapabilities.Value.AdjustVolume}" />
+                </views:FieldsPanel>
+                <views:FieldsPanel x:Name="AquesTalkPlayerTuning" IsVisible="{Binding IsAquesTalkPlayer.Value}">
+                    <Border Classes="field" ToolTip.Tip="アクセントを付けずに平板に読みます">
+                        <ToggleButton Classes="field" Content="棒読み" AutomationProperties.Name="棒読み"
+                                      IsChecked="{Binding AquesTalkFlatReading.Value, Mode=TwoWay}" />
+                    </Border>
+                    <Border Classes="field" views:FieldsPanel.FillsRow="True" ToolTip.Tip="読みとアクセントをVOICEVOXで解析します。アクセントを編集できます">
+                        <ToggleButton Classes="field" Content="VOICEVOXで解析" AutomationProperties.Name="VOICEVOXで解析"
+                                      IsChecked="{Binding AquesTalkAnalyzeWithVoiceVox.Value, Mode=TwoWay}" />
+                    </Border>
+                    <views:NumberField Header="話速" Minimum="50" Maximum="300" Step="1" NumberFormat="0"
+                                       Number="{Binding AquesTalkSpeed.Value, Mode=TwoWay}" />
+                    <views:NumberField Header="音量" Minimum="0" Maximum="300" Step="1" NumberFormat="0"
+                                       Number="{Binding AquesTalkVolume.Value, Mode=TwoWay}" />
+                    <views:NumberField Header="高さ" Minimum="20" Maximum="200" Step="1" NumberFormat="0"
+                                       Number="{Binding AquesTalkHeight.Value, Mode=TwoWay}"
+                                       IsVisible="{Binding IsAquesTalk10.Value}" />
+                    <views:NumberField Header="アクセント" Minimum="0" Maximum="200" Step="1" NumberFormat="0"
+                                       Number="{Binding AquesTalkAccent.Value, Mode=TwoWay}"
+                                       IsVisible="{Binding IsAquesTalk10.Value}" />
+                    <views:NumberField Header="声質" Minimum="0" Maximum="200" Step="1" NumberFormat="0"
+                                       Number="{Binding AquesTalkQuality.Value, Mode=TwoWay}"
+                                       IsVisible="{Binding IsAquesTalk10.Value}" />
+                    <views:NumberField Header="音程" Minimum="50" Maximum="200" Step="1" NumberFormat="0"
+                                       Number="{Binding AquesTalkFrequencyScale.Value, Mode=TwoWay}" />
+                </views:FieldsPanel>
+                <StackPanel x:Name="IrodoriTuning" Spacing="8" IsVisible="{Binding IsIrodoriTts.Value}">
+                    <Border Classes="field textField" ToolTip.Tip="本文全体の話し方を、日本語か英語の文章で指定します">
+                        <StackPanel>
+                            <TextBlock Classes="name" Text="話し方" />
+                            <TextBox x:Name="IrodoriStyleCaptionInput" AutomationProperties.Name="話し方"
+                                     PlaceholderText="例: 明るく元気に、少し速めに話す"
+                                     Text="{Binding IrodoriStyleCaption.Value, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="field textField" IsVisible="{Binding CanDescribeVoice.Value}"
+                            ToolTip.Tip="性別・年齢・声の高さ・響きなどを、日本語か英語の文章で指定します。同じ説明でも、本文やシードによって声は変わります">
+                        <StackPanel>
+                            <TextBlock Classes="name" Text="声の説明" />
+                            <TextBox x:Name="IrodoriVoiceCaptionInput" AutomationProperties.Name="声の説明"
+                                     PlaceholderText="例: 落ち着いた低めの女性の声"
+                                     Text="{Binding IrodoriVoiceCaption.Value, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                    <views:NumberField x:Name="IrodoriSeedInput" Header="シード" Minimum="0" Maximum="2147483647" Step="1" NumberFormat="0"
+                                       ToolTip.Tip="同じシードなら、同じ本文と設定から同じ音声を生成します"
+                                       Number="{Binding IrodoriSeed.Value, Mode=TwoWay}">
+                        <views:NumberField.MenuContent>
+                            <Button x:Name="ChangeIrodoriSeedButton" Classes="fieldButton"
+                                    Command="{Binding ChangeIrodoriSeed}" ToolTip.Tip="シードを変えて、別の読み方にします"
+                                    AutomationProperties.Name="シードを変える">
+                                <icons:FluentIcon Icon="ArrowShuffle" FontSize="16" />
+                            </Button>
+                        </views:NumberField.MenuContent>
+                    </views:NumberField>
+                    <TextBlock Classes="secondary" Text="本文に [cheerful] や &lt;whisper&gt;…&lt;/whisper&gt; などのタグを書くと、話し方を部分的に変えられます。タグは読み上げず、字幕にも表示しません。" />
                 </StackPanel>
-                <StackPanel x:Name="IrodoriTuning" Spacing="4" Margin="0,4,0,8" IsVisible="{Binding IsIrodoriTts.Value}">
-                    <TextBlock Text="話し方" />
-                    <TextBox x:Name="IrodoriStyleCaptionInput" TextWrapping="Wrap" AutomationProperties.Name="話し方"
-                             PlaceholderText="例: 明るく元気に、少し速めに話す"
-                             ToolTip.Tip="本文全体の話し方を、日本語か英語の文章で指定します"
-                             Text="{Binding IrodoriStyleCaption.Value, Mode=TwoWay}" />
-                    <StackPanel Spacing="4" IsVisible="{Binding CanDescribeVoice.Value}">
-                        <TextBlock Text="声の説明" />
-                        <TextBox x:Name="IrodoriVoiceCaptionInput" TextWrapping="Wrap" AutomationProperties.Name="声の説明"
-                                 PlaceholderText="例: 落ち着いた低めの女性の声"
-                                 ToolTip.Tip="性別・年齢・声の高さ・響きなどを、日本語か英語の文章で指定します。同じ説明でも、本文やシードによって声は変わります"
-                                 Text="{Binding IrodoriVoiceCaption.Value, Mode=TwoWay}" />
-                    </StackPanel>
-                    <Grid ColumnDefinitions="72,*,Auto">
-                        <TextBlock VerticalAlignment="Center" Text="シード" />
-                        <NumericUpDown x:Name="IrodoriSeedInput" Grid.Column="1" Minimum="0" Maximum="2147483647" Increment="1" FormatString="0"
-                                       AutomationProperties.Name="シード" ToolTip.Tip="同じシードなら、同じ本文と設定から同じ音声を生成します"
-                                       Value="{Binding IrodoriSeed.Value, Mode=TwoWay}" />
-                        <Button x:Name="ChangeIrodoriSeedButton" Grid.Column="2" Theme="{StaticResource ToolTabBarIconButtonTheme}"
-                                Command="{Binding ChangeIrodoriSeed}" ToolTip.Tip="シードを変えて、別の読み方にします"
-                                AutomationProperties.Name="シードを変える">
-                            <icons:FluentIcon Icon="ArrowShuffle" FontSize="16" />
-                        </Button>
-                    </Grid>
-                    <TextBlock Text="本文に [cheerful] や &lt;whisper&gt;…&lt;/whisper&gt; などのタグを書くと、話し方を部分的に変えられます。タグは読み上げず、字幕にも表示しません。"
-                               TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-                <Grid ColumnDefinitions="72,*,44">
-                    <TextBlock VerticalAlignment="Center" Text="前無音" ToolTip.Tip="音声の前の無音（秒）" />
-                    <Slider Grid.Column="1" Minimum="0.0" Maximum="1.5" TickFrequency="0.01" IsSnapToTickEnabled="True"
-                            AutomationProperties.Name="前無音（秒）" Value="{Binding PrePhonemeLength.Value, Mode=TwoWay}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding PrePhonemeLength.Value, StringFormat={}{0:F2}}" />
-                </Grid>
-                <Grid ColumnDefinitions="72,*,44">
-                    <TextBlock VerticalAlignment="Center" Text="後無音" ToolTip.Tip="音声の後の無音（秒）" />
-                    <Slider Grid.Column="1" Minimum="0.0" Maximum="1.5" TickFrequency="0.01" IsSnapToTickEnabled="True"
-                            AutomationProperties.Name="後無音（秒）" Value="{Binding PostPhonemeLength.Value, Mode=TwoWay}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding PostPhonemeLength.Value, StringFormat={}{0:F2}}" />
-                </Grid>
+                <views:FieldsPanel>
+                    <views:NumberField Header="前無音" UnitSymbol="秒" Minimum="0" Maximum="1.5" Step="0.01" NumberFormat="0.00"
+                                       Number="{Binding PrePhonemeLength.Value, Mode=TwoWay}" AutomationProperties.Name="前無音（秒）" ToolTip.Tip="音声の前の無音（秒）" />
+                    <views:NumberField Header="後無音" UnitSymbol="秒" Minimum="0" Maximum="1.5" Step="0.01" NumberFormat="0.00"
+                                       Number="{Binding PostPhonemeLength.Value, Mode=TwoWay}" AutomationProperties.Name="後無音（秒）" ToolTip.Tip="音声の後の無音（秒）" />
+                </views:FieldsPanel>
             </StackPanel>
         </Expander>
         <Expander x:Name="AccentExpander" Theme="{StaticResource ToolTabExpanderTheme}"
@@ -226,7 +193,7 @@
                         ToolTip.Tip="テキストからアクセントを解析し直します。手動のアクセント編集は置き換わります。" />
                 <TextBlock IsVisible="{Binding !HasAudioQuery.Value}"
                            Text="{Binding EngineCapabilities.Value.EditPitch, Converter={x:Static views:VoiceEditorView.AccentHint}}"
-                           TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                           Classes="secondary" />
                 <TextBlock Text="棒読みでは、アクセントは読みに反映されません。" TextWrapping="Wrap" FontSize="12"
                            Foreground="{DynamicResource SystemFillColorCautionBrush}">
                     <TextBlock.IsVisible>

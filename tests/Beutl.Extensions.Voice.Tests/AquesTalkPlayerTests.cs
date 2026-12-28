@@ -1,3 +1,5 @@
+using Avalonia.Controls.Primitives;
+using Beutl.Controls;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -983,14 +985,15 @@ public class AquesTalkPlayerTests
             var editorView = view.FindControl<VoiceEditorView>("VoiceEditor")!;
             editorView.FindControl<Expander>("TuningExpander")!.IsExpanded = true;
             await Settle();
-            string?[] VisibleSliders() => editorView.GetVisualDescendants().OfType<Slider>().Where(x => x.IsEffectivelyVisible)
+            string?[] VisibleNumbers() => editorView.GetVisualDescendants().OfType<NumberField>().Where(x => x.IsEffectivelyVisible)
                 .Select(x => Avalonia.Automation.AutomationProperties.GetName(x)).ToArray();
-            var options = editorView.GetVisualDescendants().OfType<CheckBox>().Where(x => x.IsEffectivelyVisible).ToArray();
+            var options = editorView.FindControl<FieldsPanel>("AquesTalkPlayerTuning")!.GetVisualDescendants().OfType<ToggleButton>()
+                .Where(x => x.IsEffectivelyVisible).ToArray();
             var flat = options[0];
             var accent = editorView.FindControl<Expander>("AccentExpander")!;
             Assert.Multiple(() =>
             {
-                Assert.That(VisibleSliders(), Is.EqualTo(new[] { "話速", "音量", "音程", "前無音（秒）", "後無音（秒）" }),
+                Assert.That(VisibleNumbers(), Is.EqualTo(new[] { "話速", "音量", "音程", "前無音（秒）", "後無音（秒）" }),
                     "AquesTalk1 has no height, accent or voice quality.");
                 Assert.That(options.Select(x => x.Content), Is.EqualTo(new[] { "棒読み", "VOICEVOXで解析" }));
                 Assert.That(flat.IsChecked, Is.True);
@@ -1032,7 +1035,7 @@ public class AquesTalkPlayerTests
             Assert.That(speech.SelectedVoice.Value?.Name, Is.EqualTo("自作の声"));
             Assert.That(speech.SelectedStyle.Value?.Name, Is.EqualTo("AquesTalk10 F2E"));
             Assert.That(editorView.FindControl<ComboBox>("StyleSelector")!.SelectedItem, Is.SameAs(speech.SelectedStyle.Value));
-            Assert.That(VisibleSliders(), Is.EqualTo(new[] { "話速", "音量", "高さ", "アクセント", "声質", "音程", "前無音（秒）", "後無音（秒）" }));
+            Assert.That(VisibleNumbers(), Is.EqualTo(new[] { "話速", "音量", "高さ", "アクセント", "声質", "音程", "前無音（秒）", "後無音（秒）" }));
             Assert.That(speech.AquesTalkSpeed.Value, Is.EqualTo(120), "The preset's values are loaded.");
             Assert.That(flat.IsChecked, Is.False);
             Capture(window, $"aquestalkplayer-speech-aquestalk10-{width}");
@@ -1048,7 +1051,7 @@ public class AquesTalkPlayerTests
             Capture(window, $"aquestalkplayer-settings-{width}");
             var use = content.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "UseEngineButton");
             Assert.That(use.Content, Is.EqualTo("読み上げで使う"));
-            Assert.That(content.GetVisualDescendants().OfType<Border>().Single(x => x.Name == "RegisteredBadge").IsEffectivelyVisible, Is.True);
+            Assert.That(content.GetVisualDescendants().OfType<StatusLabel>().Single(x => x.Name == "RegisteredBadge").IsEffectivelyVisible, Is.True);
             use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var deadline = DateTime.UtcNow.AddSeconds(5);
             while (speech.SelectedPage.Value != 0 && DateTime.UtcNow < deadline) await Settle();

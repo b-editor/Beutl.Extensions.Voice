@@ -1,3 +1,4 @@
+using Beutl.Controls;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia;
@@ -521,11 +522,11 @@ public class VoiceDictionaryTests
             await Settle();
             ClickMora(first, 2);
             await Settle();
-            var numeric = view.GetVisualDescendants().OfType<NumericUpDown>()
+            var numeric = view.GetVisualDescendants().OfType<NumberField>()
                 .Single(x => ReferenceEquals(x.DataContext, model.Phrases[0]));
             Assert.That(model.Phrases[0].Accent.Value, Is.EqualTo(3));
             Assert.That(numeric.Value, Is.EqualTo(3));
-            numeric.Value = 0;
+            numeric.Number = 0;
             await Settle();
             Assert.That(model.Phrases[0].Accent.Value, Is.Zero);
             Assert.That(first.AccentPhrases!.Single().Accent, Is.Zero);
@@ -736,18 +737,20 @@ public class VoiceDictionaryTests
             Assert.That(page.FindControl<Button>("SaveDictionaryWordButton")!.IsEnabled, Is.False);
             Assert.That(model.SelectedStyle.Value?.Id, Is.EqualTo(7));
             Assert.That(page.FindControl<ComboBox>("DictionaryStyleSelector")!.SelectedItem, Is.SameAs(model.SelectedStyle.Value));
+            Assert.That(page.FindControl<TextBox>("DictionarySearch")!.Bounds.Height, Is.EqualTo(32));
+            Assert.That(page.FindControl<Button>("NewDictionaryWordButton")!.Bounds.Height, Is.EqualTo(32));
             page.FindControl<TextBox>("DictionarySearch")!.Text = "マッケン";
             Assert.That(model.VisibleWords.Value, Has.Length.EqualTo(1));
             page.FindControl<TextBox>("DictionarySearch")!.Text = "一致しない単語";
             Assert.That(model.VisibleWords.Value, Is.Empty);
             await Settle();
-            Assert.That(page.FindControl<TextBlock>("DictionaryEmptyState")!.IsEffectivelyVisible, Is.True);
+            Assert.That(page.FindControl<EmptyState>("DictionaryEmptyState")!.IsEffectivelyVisible, Is.True);
             Capture(window, $"dictionary-search-empty-{width}-{(light ? "light" : "dark")}");
             Click(window, page.FindControl<Button>("ClearDictionarySearchButton")!);
             await Settle();
             Assert.That(model.Search.Value, Is.Empty);
             Assert.That(model.VisibleWords.Value, Has.Length.EqualTo(1));
-            Assert.That(page.FindControl<TextBlock>("DictionaryEmptyState")!.IsEffectivelyVisible, Is.False);
+            Assert.That(page.FindControl<EmptyState>("DictionaryEmptyState")!.IsEffectivelyVisible, Is.False);
             Capture(window, $"dictionary-{width}-{(light ? "light" : "dark")}");
             var menuButton = page.FindControl<Button>("DictionaryMenuButton")!;
             var menuPosition = menuButton.TranslatePoint(new Point(menuButton.Bounds.Width / 2, menuButton.Bounds.Height / 2), window)!.Value;
@@ -775,7 +778,7 @@ public class VoiceDictionaryTests
             Capture(window, $"dictionary-settings-{width}-{(light ? "light" : "dark")}");
             Assert.That(page.FindControl<ComboBox>("DictionaryWordTypeSelector")!.TranslatePoint(default, window)!.Value.Y,
                 Is.LessThan(page.FindControl<Border>("DictionaryEditorFooter")!.TranslatePoint(default, window)!.Value.Y));
-            Assert.That(model.IsDirty.Value, Is.False, "Rendering NumericUpDown must not alter stored accent positions.");
+            Assert.That(model.IsDirty.Value, Is.False, "Rendering the number field must not alter stored accent positions.");
             model.Phrases[1].Accent.Value = 2;
             Assert.That(model.IsDirty.Value, Is.True);
             Click(window, page.FindControl<Button>("BackToDictionaryButton")!);
@@ -807,7 +810,7 @@ public class VoiceDictionaryTests
             Assert.That(model.IsEditing.Value, Is.False);
             Assert.That(save.IsEffectivelyVisible, Is.False);
             foreach (var control in page.GetVisualDescendants().OfType<Control>()
-                         .Where(x => x.IsEffectivelyVisible && x is TextBox or ComboBox or NumericUpDown))
+                         .Where(x => x.IsEffectivelyVisible && x is TextBox or ComboBox or NumberField))
             {
                 var origin = control.TranslatePoint(default, window)!.Value;
                 Assert.That(origin.X, Is.GreaterThanOrEqualTo(0), control.ToString());

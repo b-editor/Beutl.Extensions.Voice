@@ -15,71 +15,75 @@
     <UserControl.Resources>
         <Thickness x:Key="ToolTabBarPadding">8,2,4,2</Thickness>
     </UserControl.Resources>
+    <UserControl.Styles>
+        <views:FieldStyles />
+    </UserControl.Styles>
     <StackPanel Spacing="8">
         <StackPanel Spacing="8" IsEnabled="{Binding !IsGenerating.Value}">
             <ContentControl Name="Inner" DataContext="{Binding Inner}" />
-            <StackPanel Margin="8,0" Spacing="4" IsEnabled="{Binding HasEditor.Value}">
-                <TextBlock Text="声のプリセット" />
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                    <ComboBox x:Name="PresetSelector" HorizontalAlignment="Stretch" PlaceholderText="プリセットを選択"
-                              AutomationProperties.Name="声のプリセット"
-                              ItemsSource="{Binding Presets.Value}" SelectedItem="{Binding SelectedPreset.Value, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="models:VoicePreset">
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Button x:Name="ApplyPresetButton" Grid.Column="1" Margin="4,0,0,0" Padding="8,4"
-                            Content="適用" Command="{Binding ApplyPreset}" IsEnabled="{Binding HasSelectedPreset.Value}" />
-                    <Button Grid.Column="2" Theme="{StaticResource ToolTabBarIconButtonTheme}"
-                            Command="{Binding RefreshPresets}" ToolTip.Tip="プリセットを再読み込み"
-                            AutomationProperties.Name="プリセットを再読み込み">
-                        <icons:FluentIcon Icon="ArrowClockwise" FontSize="16" />
-                    </Button>
-                </Grid>
-            </StackPanel>
+            <!--  選んだプリセットの名前が切れないよう、欄に名前を付けない。  -->
+            <Grid Margin="8,0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding HasEditor.Value}">
+                <ComboBox x:Name="PresetSelector" Classes="inRow" HorizontalAlignment="Stretch" PlaceholderText="プリセットを選択"
+                          AutomationProperties.Name="声のプリセット"
+                          ItemsSource="{Binding Presets.Value}" SelectedItem="{Binding SelectedPreset.Value, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:VoicePreset">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button x:Name="ApplyPresetButton" Grid.Column="1" Classes="inRow" Content="適用"
+                        Command="{Binding ApplyPreset}" IsEnabled="{Binding HasSelectedPreset.Value}" />
+                <Button Grid.Column="2" VerticalAlignment="Center" Theme="{StaticResource ToolTabBarIconButtonTheme}"
+                        Command="{Binding RefreshPresets}" ToolTip.Tip="プリセットを再読み込み"
+                        AutomationProperties.Name="プリセットを再読み込み">
+                    <icons:FluentIcon Icon="ArrowClockwise" FontSize="16" />
+                </Button>
+            </Grid>
             <views:VoiceEditorView x:Name="VoiceEditor" IsEnabled="{Binding HasEditor.Value}" />
             <Expander x:Name="LipSyncExpander" Header="口パク連携" HorizontalAlignment="Stretch"
                       Theme="{StaticResource ToolTabExpanderTheme}" IsEnabled="{Binding HasEditor.Value}">
                 <StackPanel Margin="8" Spacing="8">
-                    <TextBlock x:Name="LipSyncStatusText" Text="{Binding LipSyncStatus.Value}" FontSize="12" TextWrapping="Wrap" />
-                    <Grid ColumnDefinitions="*,Auto">
-                        <ComboBox x:Name="LipSyncSelector" HorizontalAlignment="Stretch" DropDownOpened="RefreshChoices"
-                                  PlaceholderText="立ち絵を選択（シーンの立ち絵は近い順）" AutomationProperties.Name="口パクの立ち絵"
-                                  ToolTip.Tip="シーンのPSD立ち絵を音声の区間に近い順で表示します。続いて適用中のプリセットに保存した立ち絵と、保存したテンプレートを表示します。プリセットやテンプレートでは、同じPSDファイルの立ち絵を使うか、新しい立ち絵を生成するかを選べます。"
-                                  ItemsSource="{Binding LipSyncChoices.Value}"
-                                  SelectedItem="{Binding SelectedLipSyncChoice.Value, Mode=TwoWay}">
+                    <TextBlock x:Name="LipSyncStatusText" Classes="secondary" Text="{Binding LipSyncStatus.Value}" />
+                    <Border Classes="field"
+                            ToolTip.Tip="シーンのPSD立ち絵を音声の区間に近い順で表示します。続いて適用中のプリセットに保存した立ち絵と、保存したテンプレートを表示します。プリセットやテンプレートでは、同じPSDファイルの立ち絵を使うか、新しい立ち絵を生成するかを選べます。">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <ComboBox x:Name="LipSyncSelector" Classes="field" Tag="立ち絵" DropDownOpened="RefreshChoices"
+                                      PlaceholderText="選択" AutomationProperties.Name="口パクの立ち絵"
+                                      ItemsSource="{Binding LipSyncChoices.Value}"
+                                      SelectedItem="{Binding SelectedLipSyncChoice.Value, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="viewModels:LipSyncChoice">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="1" Classes="fieldButton"
+                                    Command="{Binding RefreshLipSyncChoices}" ToolTip.Tip="立ち絵の候補を再読み込み"
+                                    AutomationProperties.Name="立ち絵の候補を再読み込み">
+                                <icons:FluentIcon Icon="ArrowClockwise" FontSize="16" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <Border Classes="field" IsVisible="{Binding CanChooseLipSyncCharacterMode.Value}"
+                            ToolTip.Tip="「既存の立ち絵を使う」は、同じPSDファイルの立ち絵がシーンにあればそれに連携し、なければ生成します。「新しい立ち絵を生成する」は、選んだテンプレートから常に新しい立ち絵を追加します。「連携」または「再生成」で反映します。">
+                        <ComboBox x:Name="LipSyncCharacterModeSelector" Classes="field" Tag="生成方法"
+                                  AutomationProperties.Name="立ち絵の生成方法"
+                                  ItemsSource="{Binding CharacterModes}" SelectedItem="{Binding SelectedLipSyncCharacterMode.Value, Mode=TwoWay}">
                             <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="viewModels:LipSyncChoice">
+                                <DataTemplate x:DataType="viewModels:LipSyncCharacterMode">
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <Button Grid.Column="1" Theme="{StaticResource ToolTabBarIconButtonTheme}"
-                                Command="{Binding RefreshLipSyncChoices}" ToolTip.Tip="立ち絵の候補を再読み込み"
-                                AutomationProperties.Name="立ち絵の候補を再読み込み">
-                            <icons:FluentIcon Icon="ArrowClockwise" FontSize="16" />
-                        </Button>
-                    </Grid>
-                    <ComboBox x:Name="LipSyncCharacterModeSelector" HorizontalAlignment="Stretch"
-                              IsVisible="{Binding CanChooseLipSyncCharacterMode.Value}"
-                              AutomationProperties.Name="立ち絵の生成方法"
-                              ToolTip.Tip="「既存の立ち絵を使う」は、同じPSDファイルの立ち絵がシーンにあればそれに連携し、なければ生成します。「新しい立ち絵を生成する」は、選んだテンプレートから常に新しい立ち絵を追加します。「連携」または「再生成」で反映します。"
-                              ItemsSource="{Binding CharacterModes}" SelectedItem="{Binding SelectedLipSyncCharacterMode.Value, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="viewModels:LipSyncCharacterMode">
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <TextBlock Text="連携できるPSD立ち絵がありません。PSD立ち絵を追加するか、ロックを解除するか、「テンプレートとして保存」してください。" FontSize="12" TextWrapping="Wrap"
+                    </Border>
+                    <TextBlock Text="連携できるPSD立ち絵がありません。PSD立ち絵を追加するか、ロックを解除するか、「テンプレートとして保存」してください。" Classes="secondary"
                                IsVisible="{Binding !HasLipSyncChoices.Value}" />
-                    <Grid ColumnDefinitions="*,*">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                         <Button x:Name="ConnectLipSyncButton" Content="連携" Command="{Binding ConnectLipSync}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                 IsEnabled="{Binding HasLipSyncChoices.Value}" />
-                        <Button Grid.Column="1" Margin="8,0,0,0" Content="解除" Command="{Binding DisconnectLipSync}"
+                        <Button Grid.Column="1" Content="解除" Command="{Binding DisconnectLipSync}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsEnabled="{Binding HasLipSync.Value}" />
                     </Grid>
                 </StackPanel>
@@ -88,7 +92,7 @@
                       Theme="{StaticResource ToolTabExpanderTheme}">
                 <ScrollViewer MaxHeight="240" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="8" Spacing="8">
-                        <TextBlock Text="{Binding GenerationSettings.Value}" TextWrapping="Wrap" FontSize="12" />
+                        <TextBlock Classes="secondary" Text="{Binding GenerationSettings.Value}" />
                     </StackPanel>
                 </ScrollViewer>
             </Expander>
