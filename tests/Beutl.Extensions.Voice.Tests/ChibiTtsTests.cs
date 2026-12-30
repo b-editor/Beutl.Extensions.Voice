@@ -231,9 +231,9 @@ public class ChibiTtsTests
         Assert.That(output.Settings.EngineVersion, Is.EqualTo("0.0.1"));
         Assert.That(output.Resampling, Is.Null);
 
-        var error = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("……", Voice(), null));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("……", Voice(), null));
         Assert.That(error!.Message, Does.Contain("読める文字がありません"));
-        error = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("雨", Voice("nobody"), null));
+        error = await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("雨", Voice("nobody"), null));
         Assert.That(error!.Message, Does.Contain("話者を選び直して"));
     }
 
@@ -267,7 +267,7 @@ public class ChibiTtsTests
         Assert.That(samples.Length, Is.GreaterThan(20 * 5 * ChibiTestModels.FramesOfSymbol * ChibiTestModels.Hop));
 
         query.AccentPhrases = [new() { Accent = 60, Moras = Enumerable.Range(0, 60).Select(_ => new MoraModel { Text = "ア", Vowel = "a" }).ToList() }];
-        var error = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync(text, Voice(), query));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync(text, Voice(), query));
         Assert.That(error!.Message, Does.Contain("区切って"));
     }
 
@@ -287,7 +287,7 @@ public class ChibiTtsTests
         Assert.That(entry.Status.Value, Does.StartWith("インストールできませんでした: "));
         Assert.That(VoiceEngineStore.Load(), Is.Empty);
         Assert.That(Directory.Exists(ChibiTtsEngine.InstallPath), Is.False);
-        var missing = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("雨", Voice(), null));
+        var missing = await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("雨", Voice(), null));
         Assert.That(missing!.Message, Does.Contain("「設定」"));
 
         models.Damaged = false;
@@ -311,7 +311,7 @@ public class ChibiTtsTests
         Assert.That((await installer.Component.FindReleaseAsync(installed! with { Version = "0.0.9" }, null!, default))!.IsUpdate, Is.True);
         await installer.UninstallAsync(default);
         Assert.That((Directory.Exists(ChibiTtsEngine.InstallPath), VoiceEngineStore.Load().Length), Is.EqualTo((false, 0)));
-        Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("雨", Voice(), null));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("雨", Voice(), null));
     }
 
     [AvaloniaTest]
@@ -392,11 +392,11 @@ public class ChibiTtsTests
         Assert.That((await VoiceDictionaryService.LoadAsync(engine)).Single().Id, Is.EqualTo(word.Id));
 
         var unreadable = VoiceDictionaryWord.Create(Guid.NewGuid(), [new("何", "ャア", 0)], DictionaryWordType.All[0], 5, compound: false);
-        Assert.ThrowsAsync<ArgumentException>(() => VoiceDictionaryService.SaveAsync(engine, null, unreadable));
+        await Assert.ThrowsAsync<ArgumentException>(() => VoiceDictionaryService.SaveAsync(engine, null, unreadable));
         unreadable = VoiceDictionaryWord.Create(Guid.NewGuid(), [new("何", "ーア", 0)], DictionaryWordType.All[0], 5, compound: false);
-        Assert.ThrowsAsync<ArgumentException>(() => VoiceDictionaryService.PreviewAsync(engine, unreadable, Voice()), "It is not said without its start.");
+        await Assert.ThrowsAsync<ArgumentException>(() => VoiceDictionaryService.PreviewAsync(engine, unreadable, Voice()), "It is not said without its start.");
         VoiceEngineStore.Delete(engine.Id);
-        Assert.ThrowsAsync<InvalidOperationException>(() => VoiceDictionaryService.LoadAsync(engine));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceDictionaryService.LoadAsync(engine));
     }
 
     [AvaloniaTest]

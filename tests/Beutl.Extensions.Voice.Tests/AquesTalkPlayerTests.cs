@@ -415,7 +415,7 @@ public class AquesTalkPlayerTests
         Assert.That(File.ReadAllBytes(PresetPath), Is.EqualTo(before));
         Assert.That(File.Exists(ArgumentsPath), Is.False, "The app is not run.");
         Assert.That(new AquesTalkPlayerVoice { Engine = "AquesTalk2", Voice = "aq_yukkuri" }.HasValidVoiceType, Is.True);
-        Assert.That(AquesTalkPlayerPresets.Defaults.Select(x => x.Voice), Has.All.Matches<AquesTalkPlayerVoice>(x => x.HasValidVoiceType));
+        Assert.That(AquesTalkPlayerPresets.Defaults.Select(x => x.Voice), Has.All.Matches<AquesTalkPlayerVoice>(x => x!.HasValidVoiceType));
     }
 
     [Test, Platform(Exclude = "Win")]
@@ -699,13 +699,13 @@ public class AquesTalkPlayerTests
     }
 
     [Test, Platform(Exclude = "Win")]
-    public void A_temporary_preset_left_behind_is_removed_and_a_failure_still_restores_the_file()
+    public async Task A_temporary_preset_left_behind_is_removed_and_a_failure_still_restores_the_file()
     {
         WritePresets(Preset("れいむ", "AquesTalk1", "f1", flat: true), Preset(AquesTalkPlayerTemporaryPreset.Name, "AquesTalk1", "f2"));
         Register(FakeApp("missing preset"));
         var tuned = new AquesTalkPlayerVoice { Engine = "AquesTalk1", Voice = "f1", Speed = 200 };
 
-        Assert.CatchAsync<InvalidOperationException>(() =>
+        await Assert.CatchAsync<InvalidOperationException>(() =>
             VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ") with { AquesTalkPlayerVoice = tuned }, null));
 
         using var saved = JsonDocument.Parse(File.ReadAllBytes(PresetPath));
@@ -774,17 +774,17 @@ public class AquesTalkPlayerTests
     [Test, Platform(Exclude = "Win")]
     [TestCase("missing preset", "プリセット「れいむ」が見つかりません")]
     [TestCase("silent", "音声を出力しませんでした")]
-    public void Reports_what_the_app_could_not_do(string behavior, string message)
+    public async Task Reports_what_the_app_could_not_do(string behavior, string message)
     {
         Register(FakeApp(behavior));
-        var error = Assert.CatchAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ"), null))!;
+        var error = (await Assert.CatchAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ"), null)))!;
         Assert.That(error.Message, Does.Contain(message));
     }
 
     [Test]
-    public void Speaking_needs_a_registered_app()
+    public async Task Speaking_needs_a_registered_app()
     {
-        var error = Assert.CatchAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ"), null))!;
+        var error = (await Assert.CatchAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ"), null)))!;
         Assert.That(error.Message, Does.Contain("登録されていません"));
     }
 
@@ -794,10 +794,10 @@ public class AquesTalkPlayerTests
         Register(FakeApp("hang"));
         var watch = Stopwatch.StartNew();
         using (var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500)))
-            Assert.CatchAsync<OperationCanceledException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ"), null, cancellation.Token));
+            await Assert.CatchAsync<OperationCanceledException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ"), null, cancellation.Token));
         await AssertStopped();
         AquesTalkPlayerEngine.Timeout = TimeSpan.FromMilliseconds(500);
-        Assert.CatchAsync<TimeoutException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ"), null));
+        await Assert.CatchAsync<TimeoutException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("れいむ"), null));
         await AssertStopped();
         Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(15)));
 
@@ -918,12 +918,12 @@ public class AquesTalkPlayerTests
     }
 
     [AvaloniaTest]
-    public void Dictionary_page_leaves_the_apps_dictionary_to_the_app()
+    public async Task Dictionary_page_leaves_the_apps_dictionary_to_the_app()
     {
         var connection = Register(FakeApp("speak"));
         using var dictionary = new VoiceDictionaryViewModel();
         Assert.That(dictionary.Engines.Value.Select(x => x.Id), Does.Not.Contain(VoiceSettings.AquesTalkPlayerEngineId));
-        var error = Assert.CatchAsync<NotSupportedException>(() => VoiceDictionaryService.LoadAsync(connection))!;
+        var error = (await Assert.CatchAsync<NotSupportedException>(() => VoiceDictionaryService.LoadAsync(connection)))!;
         Assert.That(error.Message, Does.Contain("AquesTalkPlayer"));
     }
 
@@ -1138,7 +1138,7 @@ public class AquesTalkPlayerTests
         Assert.That(Speech(Samples(tuned.Wave).Length, tunedFormat.SampleRate), Is.EqualTo(Speech(samples.Length, format.SampleRate) / 2).Within(15).Percent);
         Assert.That(File.Exists(presetPath) ? File.ReadAllBytes(presetPath) : null, Is.EqualTo(before));
 
-        var error = Assert.CatchAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("存在しないプリセット"), null))!;
+        var error = (await Assert.CatchAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("テスト", Voice("存在しないプリセット"), null)))!;
         Assert.That(error.Message, Does.Contain("見つかりません"));
     }
 

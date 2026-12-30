@@ -98,7 +98,7 @@ public class IrodoriTtsServerTests
         Assert.That(model.Voice.Value.Select(voice => voice.Name), Does.Contain("bob"));
         using var dictionary = new VoiceDictionaryViewModel();
         Assert.That(dictionary.Engines.Value.Select(engine => engine.Id), Does.Not.Contain(saved.Id), "Irodori-TTS has no dictionary.");
-        Assert.ThrowsAsync<NotSupportedException>(() => VoiceDictionaryService.LoadAsync(saved));
+        await Assert.ThrowsAsync<NotSupportedException>(() => VoiceDictionaryService.LoadAsync(saved));
     }
 
     [AvaloniaTest]
@@ -233,9 +233,9 @@ public class IrodoriTtsServerTests
         VoiceEngineStore.Save(engine);
         server.Failure = (status, message);
         var voice = new VoiceSettings { EngineId = engine.Id, SpeakerUuid = "alice", Irodori = new() };
-        var error = Assert.ThrowsAsync<HttpRequestException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", voice, null));
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", voice, null));
         Assert.That(error!.Message, Does.StartWith("Irodori-TTS-Server: ").And.Contain(expected).And.Contain($"HTTP {status}").And.Contain(message));
-        Assert.ThrowsAsync<NotSupportedException>(() => VoiceSynthesisService.CreateQueryAsync("こんにちは。", voice));
+        await Assert.ThrowsAsync<NotSupportedException>(() => VoiceSynthesisService.CreateQueryAsync("こんにちは。", voice));
     }
 
     [AvaloniaTest]

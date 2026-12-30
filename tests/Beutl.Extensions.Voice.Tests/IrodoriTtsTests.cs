@@ -98,7 +98,7 @@ public class IrodoriTtsTests
         Assert.That((entry.CanUse.Value, entry.IsInstalling.Value), Is.EqualTo((true, false)));
         Assert.That(VoiceEngineStore.Load(), Is.Empty);
         Assert.That((Directory.Exists(IrodoriTtsEngine.InstallPath), Leftovers().Length), Is.EqualTo((false, 0)));
-        var missing = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null));
+        var missing = await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null));
         Assert.That(missing!.Message, Does.Contain("「設定」"));
 
         program.Server.Damaged = null;
@@ -319,7 +319,7 @@ public class IrodoriTtsTests
         Assert.That((model.Message.Value, model.SelectedVoice.Value!.SpeakerUuid), Is.EqualTo(("参照音声を削除しました。", "none")));
         Assert.That(model.Voice.Value.Select(voice => voice.Name), Is.EqualTo(new[] { "参照音声なし", "案内役" }));
         foreach (string missing in new[] { "案内役 2", "../irodori" })
-            Assert.That(Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(missing), null))!.Message,
+            Assert.That((await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(missing), null)))!.Message,
                 Does.Contain("参照音声が見つかりません"));
 
         string text = Path.Combine(_directory, "メモ.txt");
@@ -352,7 +352,7 @@ public class IrodoriTtsTests
         using var program = new IrodoriTestProgram();
         await program.Install();
         program.Set("refusal", """{"code":"invalid_argument","option":"text","message":"the text is empty after normalization"}""");
-        var refused = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("……", Voice(), null));
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("……", Voice(), null));
         Assert.That(refused!.Message, Does.StartWith("この本文は読み上げられません。").And.Contain("the text is empty after normalization"));
         program.Clear("refusal");
         await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null);
@@ -360,7 +360,7 @@ public class IrodoriTtsTests
 
         IrodoriTtsEngine.Reset();
         program.Set("broken");
-        var broken = Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null));
+        var broken = await Assert.ThrowsAsync<InvalidOperationException>(() => VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null));
         Assert.That(broken!.Message, Is.EqualTo("Irodori-TTSを動かせませんでした: the model is broken"));
         program.Clear("broken");
         await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null);
@@ -392,7 +392,7 @@ public class IrodoriTtsTests
         var speech = VoiceSynthesisService.SynthesizeAsync("長い本文。", Voice(), null, cancellation.Token);
         await Until(() => program.Requests.Length == 1, "It was asked for.");
         cancellation.Cancel();
-        Assert.CatchAsync<OperationCanceledException>(() => speech);
+        await Assert.CatchAsync<OperationCanceledException>(() => speech);
         Assert.That(program.Requests[^1].ToJsonString(), Is.EqualTo("""{"type":"cancel","id":"2"}"""));
         program.Clear("slow");
         await VoiceSynthesisService.SynthesizeAsync("こんにちは。", Voice(), null);
